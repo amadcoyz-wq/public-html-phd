@@ -1,0 +1,49 @@
+# Kontrak integrasi ADMIN PHD — v2.3.1
+
+## Metode koneksi
+
+Public HTML berkomunikasi langsung dengan Google Sheets API menggunakan Google Cloud service account. Worker tidak memanggil Google Apps Script Web App dan tidak membutuhkan API Key Apps Script.
+
+## Tab yang diperiksa
+
+- `PERMOHONAN KOREKSI`
+- `SK SELESAI`
+- `BOOKING TANGGAL`
+
+Endpoint ping hanya membaca metadata tab dan header. Tidak membuat, menghapus, atau mengganti nama tab.
+
+## Pemetaan data `PERMOHONAN KOREKSI`
+
+| Kolom | Indeks array | Kegunaan Public HTML |
+|---|---:|---|
+| A | 0 | Nomor Register |
+| C | 2 | Asal Dinas |
+| D | 3 | Tanggal Surat |
+| E | 4 | Nomor Surat |
+| F | 5 | Jenis PHD |
+| G | 6 | Judul Produk Hukum |
+
+Worker memvalidasi header `A1:G1` dan hanya membaca `A2:G` untuk memuat data yang dibutuhkan. Kolom H:O tidak diambil oleh Public HTML. Pada Spreadsheet produksi yang diperiksa, header A:G cocok dengan kontrak integrasi; kolom di luar A:G tidak dijadikan syarat validasi. Field yang tidak diperlukan tidak dikirim ke browser.
+
+## Peran tab `BOOKING TANGGAL`
+
+Tab ini memang tersedia pada Spreadsheet produksi. Namun, struktur kolomnya berbeda: A = KODE BOOKING, C = JENIS PHD, D = ASAL DINAS, E = JUDUL PRODUK HUKUM, dan G = NOMOR REGISTER. Karena itu, tab ini bukan sumber penulisan judul. Worker tidak menulis ke tab `BOOKING TANGGAL`. Sumber pencarian register dan target pembaruan judul tetap `PERMOHONAN KOREKSI`, karena A = NOMOR REGISTER dan G = JUDUL PRODUK HUKUM.
+
+## Pembaruan judul
+
+1. Worker membaca ulang `A2:G`.
+2. Worker memastikan Nomor Register unik dan masih berada pada nomor baris yang sama.
+3. Worker memastikan judul lama belum berubah.
+4. Worker mengirim satu permintaan Google Sheets API `values.update` ke `PERMOHONAN KOREKSI!G{baris}`.
+5. `valueInputOption=RAW` memastikan judul disimpan sebagai teks literal.
+6. Respons harus mengonfirmasi `updatedCells=1` dan nilai yang sama dengan judul baru.
+
+Tidak ada operasi tulis ke kolom lain. Tidak ada pemanggilan `editDataRegister` atau perubahan Apps Script.
+
+## Snapshot dan privasi
+
+Token AES-GCM hanya menyimpan Nomor Register, data dokumen yang dibutuhkan, nomor baris, judul awal, dan masa berlaku. Token QR, nomor HP, kontak peneliti, serta data peneliti tidak dimasukkan ke snapshot.
+
+## Batas konsistensi
+
+Google Sheets API tidak menyediakan compare-and-swap atomik untuk `values.update`. Pemeriksaan ulang sebelum menulis mengurangi risiko konflik. Jangan memindahkan atau mengurutkan baris spreadsheet secara bersamaan dengan penyimpanan judul.
