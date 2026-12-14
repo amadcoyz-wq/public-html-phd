@@ -1,0 +1,30 @@
+PUBLIC HTML PHD — LAPORAN PENGUJIAN v2.3.0
+
+HASIL PENGUJIAN OTOMATIS
+- 10 pengujian Node.js: PASS
+- 0 pengujian gagal
+- Sintaks Worker JavaScript: PASS
+- Sintaks JavaScript browser: PASS
+- Pemeriksaan 7 placeholder RTF: PASS
+- Struktur grup RTF seimbang: PASS
+- Pemetaan SK Bupati dan SK Sekretaris Daerah: PASS
+- Pemetaan SKPD khusus dan umum: PASS
+- JWT RS256 service account diuji dengan mock OAuth endpoint: PASS
+- Ping Google Sheets menguji metadata tab dan header tanpa menulis: PASS
+- Lookup register diuji dengan mock Google Sheets API: PASS
+- Pembacaan dibatasi pada kolom A:G; kolom H:O tidak dibaca: PASS
+- Field privat tidak dikirim ke browser: PASS
+- Penyimpanan judul hanya mengirim satu PUT ke sel kolom G: PASS
+- Konflik judul/posisi baris membatalkan penulisan: PASS
+- Penulisan tetap terkunci ketika ALLOW_TITLE_WRITE=false: PASS
+- Pembuatan RTF dengan snapshot bertanda tangan: PASS
+
+BATAS PENGUJIAN
+- Belum di-deploy ke Cloudflare.
+- Belum menguji kredensial service account sebenarnya.
+- Belum membaca Spreadsheet produksi.
+- Belum menulis perubahan judul ke Spreadsheet produksi.
+- ALLOW_TITLE_WRITE tetap false pada konfigurasi awal.
+
+KESIMPULAN
+Source v2.3.0 lulus 10 pengujian otomatis dengan mock. Ini memverifikasi alur teknis, termasuk bahwa permintaan tulis hanya menargetkan satu sel kolom G. Paket belum dinyatakan live sampai service account dikonfigurasi, Spreadsheet produksi dibagikan kepada service account, Worker dideploy, dan koneksi produksi diuji. Uji tulis pertama harus dilakukan pada satu register yang disetujui lalu diperiksa langsung pada Spreadsheet.
