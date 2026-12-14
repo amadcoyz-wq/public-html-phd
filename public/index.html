@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#183b67">
+  <meta name="description" content="Public HTML untuk pencetakan Nota Dinas berdasarkan Nomor Register ADMIN PHD.">
+  <title>Public HTML — Cetak Nota Dinas</title>
+  <link rel="stylesheet" href="/assets/app.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand-mark">PHD</div>
+    <div class="brand-copy"><strong>PUBLIC HTML</strong><span>Sistem Pencetakan Nota Dinas</span></div>
+    <div class="top-status"><span class="status-dot"></span> Portal pencetakan</div>
+  </header>
+  <main class="page-shell">
+    <section class="page-heading">
+      <div><p class="eyebrow">LAYANAN DOKUMEN</p><h1>Cetak Nota Dinas</h1><p class="subheading">Masukkan Nomor Register untuk mengambil data permohonan dari ADMIN PHD.</p></div>
+      <button id="test-connection" class="button button-outline" type="button">Uji Koneksi Spreadsheet ADMIN PHD</button>
+    </section>
+
+    <div id="global-status" class="notice" role="status" aria-live="polite">Menyiapkan koneksi aplikasi…</div>
+
+    <form id="nota-form" autocomplete="off">
+      <section class="panel">
+        <div class="panel-title"><span class="step">01</span><div><h2>Identifikasi Permohonan</h2><p>Data akan dibaca dari spreadsheet ADMIN PHD.</p></div></div>
+        <div class="register-row">
+          <div class="field"><label for="register">Nomor Register</label><input id="register" inputmode="numeric" pattern="[0-9]*" placeholder="Masukkan Nomor Register" required></div>
+          <button id="load-record" class="button button-primary" type="button">Muat Data Permohonan</button>
+        </div>
+        <div id="load-status" class="inline-status" role="status" aria-live="polite">Belum ada register yang dimuat.</div>
+        <input id="loaded-register" type="hidden">
+      </section>
+
+      <section class="panel">
+        <div class="panel-title"><span class="step">02</span><div><h2>Data Permohonan</h2><p>Data berikut diambil dari kolom yang sudah tersedia di ADMIN PHD.</p></div></div>
+        <div class="form-grid">
+          <div class="field autocomplete-field"><label for="asal-dinas">Asal Dinas / SKPD</label><input id="asal-dinas" placeholder="Ketik nama SKPD atau pilih referensi" aria-autocomplete="list" aria-expanded="false" aria-controls="skpd-suggestions" disabled><div id="skpd-suggestions" class="suggestions hidden" role="listbox"></div><small>Ketik satu atau dua kata untuk melihat pilihan. Nama juga dapat diketik manual.</small></div>
+          <div class="field"><label for="jenis-phd">Jenis PHD</label><input id="jenis-phd" readonly placeholder="Otomatis dari ADMIN PHD" disabled></div>
+          <div class="field"><label for="tanggal-masuk">Tanggal Surat Masuk</label><input id="tanggal-masuk" readonly disabled></div>
+          <div class="field"><label for="nomor-masuk">Nomor Surat Masuk</label><input id="nomor-masuk" readonly disabled></div>
+        </div>
+      </section>
+
+      <section class="panel">
+        <div class="panel-title"><span class="step">03</span><div><h2>Tujuan Pimpinan</h2><p>Jabatan diisi otomatis berdasarkan SKPD dan dapat dikoreksi manual.</p></div></div>
+        <div class="field"><label for="tujuan-pimpinan">#TUJUAN_PIMPINAN</label><input id="tujuan-pimpinan" placeholder="Sebutan pimpinan" disabled><small id="mapping-note">Pilih atau ketik Asal Dinas terlebih dahulu.</small></div>
+      </section>
+
+      <section class="panel">
+        <div class="panel-title"><span class="step">04</span><div><h2>Penyesuaian Nota Dinas</h2><p>Judul dapat diperbarui dan dikirim kembali ke ADMIN PHD.</p></div></div>
+        <div class="field"><label for="judul">Judul Produk Hukum — #TENTANG</label><textarea id="judul" rows="3" placeholder="Judul Produk Hukum" disabled></textarea><div class="action-line"><button id="save-title" class="button button-outline" type="button" disabled>Simpan Perubahan Judul</button><span id="title-status" class="inline-status">Judul belum dimuat.</span></div></div>
+        <div class="form-grid two-columns">
+          <div class="field"><label for="tanggal-bag">Tanggal Bagian Hukum</label><input id="tanggal-bag" type="date" disabled></div>
+          <div class="field"><label for="nomor-bag">Nomor Surat Bagian Hukum</label><input id="nomor-bag" placeholder="Isi nomor surat" disabled></div>
+        </div>
+      </section>
+
+      <section class="panel preview-panel">
+        <div class="panel-title"><span class="step">05</span><div><h2>Pratinjau Informasi</h2><p>Ringkasan data yang akan dimasukkan ke template RTF.</p></div></div>
+        <div class="preview-sheet">
+          <div class="preview-heading">NOTA DINAS</div>
+          <div class="preview-line"><span>Kepada Yth.</span><strong id="pv-leader">—</strong></div>
+          <div class="preview-line"><span>Dari</span><strong>Kepala Bagian Hukum</strong></div>
+          <div class="preview-line"><span>Nomor</span><strong id="pv-number">—</strong></div>
+          <div class="preview-line"><span>Tanggal</span><strong id="pv-date">—</strong></div>
+          <div class="preview-line"><span>Perihal</span><strong id="pv-title">—</strong></div>
+          <hr>
+          <p>Sehubungan dengan Nota Dinas <strong id="pv-leader-2">—</strong> Nomor <strong id="pv-in-number">—</strong> tanggal <strong id="pv-in-date">—</strong>, perihal <strong id="pv-title-2">—</strong>.</p>
+          <p>Jenis Produk Hukum: <strong id="pv-type">—</strong></p>
+        </div>
+        <div class="bottom-actions"><button id="refresh-preview" class="button button-outline" type="button" disabled>Perbarui Pratinjau</button><button id="generate-document" class="button button-primary" type="submit" disabled>Buat / Unduh Nota Dinas (.RTF)</button></div>
+        <div id="document-status" class="inline-status" role="status" aria-live="polite">Dokumen belum dibuat.</div>
+      </section>
+    </form>
+    <footer>PUBLIC HTML • Data permohonan bersumber dari ADMIN PHD • Template Nota Dinas dikelola terpisah</footer>
+  </main>
+  <script src="/assets/app.js" defer></script>
+</body>
+</html>
