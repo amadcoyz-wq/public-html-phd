@@ -6,7 +6,7 @@
     tanggalMasuk: $('tanggal-masuk'), nomorMasuk: $('nomor-masuk'),
     tujuan: $('tujuan-pimpinan'), judul: $('judul'), tanggalBag: $('tanggal-bag'), nomorBag: $('nomor-bag')
   };
-  const state = { record: null, snapshotToken: '', skpd: [], suggestionIndex: -1 };
+  const state = { record: null, snapshotToken: '', skpd: [], suggestionIndex: -1, adminAuthenticated: false, titleWriteEnabled: false };
 
   function norm(value) { return String(value || '').trim().replace(/\s+/gu, ' ').toLocaleLowerCase('id-ID'); }
   function status(id, message, error = false) {
@@ -14,7 +14,8 @@
   }
   function setRecordEnabled(enabled) {
     [fields.asal, fields.tujuan, fields.judul, fields.tanggalBag, fields.nomorBag,
-      $('save-title'), $('refresh-preview'), $('generate-document')].forEach(el => { el.disabled = !enabled; });
+      $('refresh-preview'), $('generate-document')].forEach(el => { el.disabled = !enabled; });
+    $('save-title').disabled = !enabled || !state.adminAuthenticated || !state.titleWriteEnabled;
   }
   async function post(path, payload = {}) {
     const response = await fetch(path, {
@@ -103,6 +104,31 @@
     $('pv-in-date').textContent = val(fields.tanggalMasuk);
     $('pv-type').textContent = state.record?.jenis_phd_document || val(fields.jenis);
   }
+  async function checkAdminAccess() {
+    try {
+      const [sessionResponse, healthResponse] = await Promise.all([
+        fetch('/api/admin/session', { credentials: 'same-origin', cache: 'no-store' }),
+        fetch('/api/health', { credentials: 'same-origin', cache: 'no-store' })
+      ]);
+      const session = sessionResponse.ok ? await sessionResponse.json() : {};
+      const health = healthResponse.ok ? await healthResponse.json() : {};
+      state.adminAuthenticated = sessionResponse.ok && session.authenticated === true;
+      state.titleWriteEnabled = health.titleWriteEnabled === true;
+      if (state.record) setRecordEnabled(true);
+      if (!state.adminAuthenticated) {
+        status('title-status', 'Judul dapat diedit untuk dokumen ini. Penyimpanan permanen hanya tersedia setelah login melalui Pengaturan.');
+      } else if (!state.titleWriteEnabled) {
+        status('title-status', 'Sesi administrator aktif, tetapi penyimpanan judul masih dikunci pada konfigurasi Worker.');
+      } else {
+        status('title-status', 'Sesi administrator aktif. Penyimpanan judul permanen tersedia.');
+      }
+    } catch {
+      state.adminAuthenticated = false;
+      state.titleWriteEnabled = false;
+      if (state.record) setRecordEnabled(true);
+    }
+  }
+
   async function testConnection() {
     const button = $('test-connection'); button.disabled = true;
     status('global-status', 'Menguji koneksi Google Sheets ADMIN PHD…');
@@ -132,6 +158,8 @@
     finally { button.disabled = false; }
   }
   async function saveTitle() {
+    if (!state.adminAuthenticated) { status('title-status', 'Penyimpanan judul hanya tersedia untuk administrator. Buka Pengaturan dan masuk terlebih dahulu.', true); return; }
+    if (!state.titleWriteEnabled) { status('title-status', 'Penyimpanan judul masih dikunci pada konfigurasi Worker.', true); return; }
     if (!state.record || state.record.register !== fields.register.value.trim()) { status('title-status', 'Muat data permohonan terlebih dahulu.', true); return; }
     const title = fields.judul.value.trim();
     if (!title) { status('title-status', 'Judul Produk Hukum wajib diisi.', true); return; }
@@ -148,7 +176,7 @@
     event.preventDefault();
     if (!state.record || !state.snapshotToken) { status('document-status', 'Muat Nomor Register dari ADMIN PHD terlebih dahulu.', true); return; }
     const title = fields.judul.value.trim();
-    if (title !== state.record.tentang) { status('document-status', 'Judul belum disimpan ke ADMIN PHD. Tekan Simpan Perubahan Judul terlebih dahulu.', true); return; }
+    if (!title) { status('document-status', 'Judul Produk Hukum wajib diisi.', true); return; }
     if (!fields.tanggalBag.value || !fields.nomorBag.value.trim() || !fields.tujuan.value.trim()) { status('document-status', 'Tujuan Pimpinan, Tanggal Bagian Hukum, dan Nomor Surat Bagian Hukum wajib diisi.', true); return; }
     const button = $('generate-document'); button.disabled = true; status('document-status', 'Membuat dokumen Nota Dinas RTF…');
     try {
@@ -190,6 +218,8 @@
   document.addEventListener('click', event => {
     if (!event.target.closest('.autocomplete-field')) { $('skpd-suggestions').classList.add('hidden'); fields.asal.setAttribute('aria-expanded', 'false'); }
   });
+  checkAdminAccess();
+  window.addEventListener('focus', checkAdminAccess);
   fetch('/skpd.json').then(r => r.json()).then(list => { state.skpd = Array.isArray(list) ? list : []; }).catch(() => { status('global-status', 'Daftar referensi SKPD gagal dimuat.', true); });
   fetch('/api/health').then(r => r.json()).then(info => {
     if (!info.googleSheetsConfigured) status('global-status', 'Aplikasi terbuka. Kredensial Google Sheets dan ID Spreadsheet ADMIN PHD belum dikonfigurasi pada Cloudflare Worker.');
