@@ -1,5 +1,14 @@
 # Changelog
 
+## v2.6.1 — Migrasi penyimpanan template ke Workers KV Free
+- Mengganti backend versi template dari R2 ke Cloudflare Workers KV.
+- Binding KV: `TEMPLATES_KV`; namespace yang disarankan: `ADMIN_PHD_TEMPLATES`.
+- Mempertahankan alur validasi → kandidat → aktivasi manual → riwayat → pemulihan.
+- Mempertahankan fallback ke template bawaan Static Assets jika namespace belum dihubungkan.
+- Memperbarui dashboard, pesan konfigurasi, dokumentasi, dan pengujian.
+- Catatan konsistensi: pembaruan KV dapat memerlukan hingga sekitar 60 detik untuk tersebar ke lokasi lain.
+
+
 ## v2.6.0 — Versioned RTF template management
 - Menambahkan backend Cloudflare R2 untuk menyimpan versi template RTF.
 - Menambahkan alur validasi → simpan sebagai kandidat → aktivasi manual.
