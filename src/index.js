@@ -210,7 +210,9 @@ function renderRtf(rtf, data) {
     '#No_Surat_Masuk': String(data.nomor_surat_masuk)
   };
   const pattern = /#(?:TUJUAN_PIMPINAN|JENIS_PHD|TENTANG|Tanggal_Bag_Hukum|No_Surat_Bag_Hukum|Tanggal_Surat_Masuk|No_Surat_Masuk)/gu;
-  const rendered = rtf.replace(pattern, match => escapeRtf(replacements[match]));
+  // Only substituted placeholder text becomes Arial 12 pt. The nested RTF group
+  // inherits surrounding bold/underline formatting and restores the template style after each value.
+  const rendered = rtf.replace(pattern, match => `{\\f1\\fs24 ${escapeRtf(replacements[match])}}`);
   const leftover = rendered.match(/#([A-Za-z][A-Za-z0-9_]*)/u);
   if (leftover) throw new Error(`Masih ada placeholder yang belum terganti: ${leftover[0]}`);
   if (!hasBalancedRtfGroups(rendered)) throw new Error('Hasil pemrosesan memiliki struktur RTF yang tidak seimbang.');
