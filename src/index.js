@@ -639,7 +639,7 @@ async function apiHandler(request, env, url) {
     return json({
       success: true,
       app: 'Public HTML Nota Dinas',
-      version: '2.4.0',
+      version: '2.4.1',
       googleSheetsConfigured: googleConfigured,
       readEnabled: String(env.ALLOW_DATA_REGISTER_READ || '').toLowerCase() === 'true',
       titleWriteEnabled: String(env.ALLOW_TITLE_WRITE || '').toLowerCase() === 'true'
@@ -757,16 +757,6 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     if (url.pathname.startsWith('/api/')) return apiHandler(request, env, url);
-    if (['/pengaturan', '/pengaturan/', '/pengaturan/index.html'].includes(url.pathname)) {
-      if (request.method !== 'GET' && request.method !== 'HEAD') return json({ success: false, message: 'Metode tidak diizinkan.' }, 405);
-      if (!env.ASSETS) return new Response('Binding ASSETS belum dikonfigurasi.', { status: 500 });
-      const settingsUrl = new URL('/pengaturan/index.html', url);
-      const response = await env.ASSETS.fetch(new Request(settingsUrl, request));
-      const headers = new Headers(response.headers);
-      headers.set('cache-control', 'no-store, private');
-      headers.set('x-content-type-options', 'nosniff');
-      return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
-    }
     if (request.method !== 'GET' && request.method !== 'HEAD') return json({ success: false, message: 'Metode tidak diizinkan.' }, 405);
     if (!env.ASSETS) return new Response('Binding ASSETS belum dikonfigurasi.', { status: 500 });
     return env.ASSETS.fetch(request);
