@@ -27,7 +27,7 @@ PENGUJIAN
 KONFIGURASI
 - Buat namespace Workers KV bernama ADMIN_PHD_TEMPLATES.
 - Hubungkan dengan binding TEMPLATES_KV.
-- Tambahkan namespace_id yang sebenarnya pada wrangler.jsonc sebelum deployment Production.
+- Namespace ID sudah dipasang pada `wrangler.jsonc` menggunakan binding `TEMPLATES_KV`.
 - Sebelum binding tersedia, template bawaan Static Assets tetap digunakan.
 - Workers KV eventually consistent; propagasi perubahan dapat memerlukan hingga sekitar 60 detik.
 
