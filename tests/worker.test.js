@@ -116,9 +116,9 @@ test('mesin RTF mengganti seluruh placeholder dan mempertahankan struktur', () =
   });
   assert.equal(__test.hasBalancedRtfGroups(rendered), true);
   const expectedFormattedValues = Object.values(__test.inspectRtf(template).counts).reduce((sum, count) => sum + count, 0);
-  assert.equal((rendered.match(/\\{\\\\f1\\\\fs24 /gu) || []).length, expectedFormattedValues);
-  assert.match(rendered, /\\{\\\\f1\\\\fs24 Kepala Dinas Pendidikan\\}/u);
-  assert.match(rendered, /\\{\\\\f1\\\\fs24 Keputusan Bupati Kabupaten Hulu Sungai Tengah\\}/u);
+  assert.equal((rendered.match(/\{\\f1\\fs24 /gu) || []).length, expectedFormattedValues);
+  assert.match(rendered, /\{\\f1\\fs24 Kepala Dinas Pendidikan\}/u);
+  assert.match(rendered, /\{\\f1\\fs24 Keputusan Bupati Kabupaten Hulu Sungai Tengah\}/u);
   assert.equal(/#(?:TUJUAN_PIMPINAN|JENIS_PHD|TENTANG|Tanggal_Bag_Hukum|No_Surat_Bag_Hukum|Tanggal_Surat_Masuk|No_Surat_Masuk)/u.test(rendered), false);
   assert.match(rendered, /Keputusan Bupati Kabupaten Hulu Sungai Tengah/u);
   assert.ok(rendered.includes('Pengujian \\{RTF\\}'));
