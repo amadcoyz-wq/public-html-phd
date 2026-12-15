@@ -38,6 +38,36 @@ async function loginAsAdmin(env) {
   return setCookie.split(';')[0];
 }
 
+
+function makeMemoryR2() {
+  const objects = new Map();
+  return {
+    objects,
+    async get(key) {
+      const item = objects.get(key);
+      if (!item) return null;
+      return {
+        key, size: new TextEncoder().encode(item.body).length,
+        httpMetadata: item.options.httpMetadata || {},
+        customMetadata: item.options.customMetadata || {},
+        async text() { return item.body; },
+        async arrayBuffer() { return new TextEncoder().encode(item.body).buffer; }
+      };
+    },
+    async put(key, value, options = {}) {
+      const body = typeof value === 'string' ? value : await new Response(value).text();
+      objects.set(key, { body, options });
+      return { key, etag: 'mock-etag-' + objects.size };
+    },
+    async head(key) {
+      const item = objects.get(key);
+      if (!item) return null;
+      return { key, size: new TextEncoder().encode(item.body).length };
+    },
+    async delete(key) { objects.delete(key); }
+  };
+}
+
 async function makeGoogleEnv(options = {}) {
   const pair = await crypto.subtle.generateKey({
     name: 'RSASSA-PKCS1-v1_5', modulusLength: 2048,
@@ -56,6 +86,7 @@ async function makeGoogleEnv(options = {}) {
     ALLOW_DATA_REGISTER_READ: 'true',
     ALLOW_TITLE_WRITE: options.allowTitleWrite ? 'true' : 'false',
     ASSETS: { fetch: async () => new Response(template, { status: 200 }) },
+    ...(options.withR2 ? { TEMPLATES: makeMemoryR2() } : {}),
     OUTBOUND_FETCH: async (url, init = {}) => {
       const parsed = new URL(url);
       calls.push({ url: String(url), method: init.method || 'GET', body: init.body || null, headers: init.headers || {} });
@@ -208,7 +239,7 @@ test('dashboard administrator memuat status sistem, template, dan aturan SKPD se
   const response = await worker.fetch(request('/api/admin/dashboard', undefined, 'GET', { cookie }), env);
   const result = await response.json();
   assert.equal(response.status, 200);
-  assert.equal(result.version, '2.5.0');
+  assert.equal(result.version, '2.6.0');
   assert.equal(result.system.googleSheetsConfigured, true);
   assert.equal(result.system.readEnabled, true);
   assert.equal(result.system.titleWriteEnabled, false);
@@ -216,6 +247,7 @@ test('dashboard administrator memuat status sistem, template, dan aturan SKPD se
   assert.equal(result.template.valid, true);
   assert.equal(result.template.replacementFormat.font, 'Arial');
   assert.equal(result.template.replacementFormat.fontSizePt, 12);
+  assert.equal(result.system.templateStorageConfigured, false);
   assert.equal(result.mappings.special.length, 3);
   assert.equal(result.mappings.general.length, 2);
 });
@@ -258,6 +290,125 @@ test('uji pemetaan SKPD hanya dapat digunakan administrator', async () => {
   assert.equal(response.status, 200);
   assert.equal(result.value, 'Camat Barabai');
   assert.equal(result.needsManual, false);
+});
+
+
+test('riwayat template hanya dapat dibaca oleh administrator', async () => {
+  const { env } = await makeGoogleEnv({ withR2: true });
+  const denied = await worker.fetch(request('/api/admin/template/history', undefined, 'GET'), env);
+  assert.equal(denied.status, 401);
+  const cookie = await loginAsAdmin(env);
+  const response = await worker.fetch(request('/api/admin/template/history', undefined, 'GET', { cookie }), env);
+  const result = await response.json();
+  assert.equal(response.status, 200);
+  assert.equal(result.storageConfigured, true);
+  assert.equal(result.versions.length, 1);
+  assert.equal(result.versions[0].id, 'builtin-static');
+  assert.equal(result.versions[0].isActive, true);
+});
+
+test('upload kandidat RTF menyimpan salinan awal dan tidak langsung mengubah template aktif', async () => {
+  const { env } = await makeGoogleEnv({ withR2: true });
+  const cookie = await loginAsAdmin(env);
+  const candidate = template.replace('NOTA DINAS', 'NOTA DINAS TEMPLATE KANDIDAT');
+  const response = await worker.fetch(new Request('https://public.example/api/admin/template/upload', {
+    method: 'POST',
+    headers: {
+      origin: 'https://public.example',
+      cookie,
+      'content-type': 'application/rtf',
+      'x-template-filename': encodeURIComponent('Template Baru.rtf')
+    },
+    body: candidate
+  }), env);
+  const result = await response.json();
+  assert.equal(response.status, 200);
+  assert.equal(result.success, true);
+  assert.equal(result.activated, false);
+  const historyResponse = await worker.fetch(request('/api/admin/template/history', undefined, 'GET', { cookie }), env);
+  const history = await historyResponse.json();
+  assert.equal(history.versions.length, 2);
+  assert.equal(history.versions[0].status, 'Kandidat · belum aktif');
+  assert.equal(history.versions[1].isActive, true);
+  const active = await worker.fetch(request('/api/admin/template/backup', undefined, 'GET', { cookie }), env);
+  assert.equal(await active.text(), template);
+});
+
+test('upload template menolak file tidak valid tanpa menulis ke R2', async () => {
+  const { env } = await makeGoogleEnv({ withR2: true });
+  const cookie = await loginAsAdmin(env);
+  const response = await worker.fetch(new Request('https://public.example/api/admin/template/upload', {
+    method: 'POST',
+    headers: { origin: 'https://public.example', cookie, 'content-type': 'application/rtf', 'x-template-filename': 'bad.rtf' },
+    body: '{\\rtf1 dokumen tidak memiliki placeholder}'
+  }), env);
+  assert.equal(response.status, 422);
+  assert.equal(env.TEMPLATES.objects.size, 0);
+});
+
+test('aktivasi kandidat RTF mengganti template pencetakan tanpa mengubah kop atau data Spreadsheet', async () => {
+  const { env, calls } = await makeGoogleEnv({ withR2: true });
+  const cookie = await loginAsAdmin(env);
+  const candidate = template.replace('NOTA DINAS', 'NOTA DINAS TEMPLATE AKTIF');
+  const upload = await worker.fetch(new Request('https://public.example/api/admin/template/upload', {
+    method: 'POST',
+    headers: { origin: 'https://public.example', cookie, 'content-type': 'application/rtf', 'x-template-filename': 'template-aktif.rtf' },
+    body: candidate
+  }), env);
+  const uploaded = await upload.json();
+  const activation = await worker.fetch(request('/api/admin/template/activate', { id: uploaded.version.id }, 'POST', { cookie }), env);
+  const activated = await activation.json();
+  assert.equal(activation.status, 200);
+  assert.equal(activated.changed, true);
+  const backup = await worker.fetch(request('/api/admin/template/backup', undefined, 'GET', { cookie }), env);
+  assert.equal(await backup.text(), candidate);
+
+  const lookupResponse = await worker.fetch(request('/api/register/lookup', { register: '245' }), env);
+  const lookup = await lookupResponse.json();
+  const document = await worker.fetch(request('/api/document/rtf', {
+    snapshotToken: lookup.snapshotToken,
+    title: 'Judul Uji Template Aktif',
+    tujuan_pimpinan: 'Kepala Dinas Pendidikan',
+    tanggal_bag_hukum: '15 Desember 2026',
+    nomor_surat_bag_hukum: '180/123/ND/KUM/2026'
+  }), env);
+  assert.equal(document.status, 200);
+  const rendered = await document.text();
+  assert.match(rendered, /NOTA DINAS TEMPLATE AKTIF/u);
+  assert.match(rendered, /Keputusan Bupati Kabupaten Hulu Sungai Tengah/u);
+  assert.equal(calls.filter(call => call.method === 'PUT').length, 0);
+});
+
+test('pemulihan versi template mengembalikan template sebelumnya', async () => {
+  const { env } = await makeGoogleEnv({ withR2: true });
+  const cookie = await loginAsAdmin(env);
+  const candidate = template.replace('NOTA DINAS', 'NOTA DINAS TEMPLATE KEDUA');
+  const upload = await worker.fetch(new Request('https://public.example/api/admin/template/upload', {
+    method: 'POST',
+    headers: { origin: 'https://public.example', cookie, 'content-type': 'application/rtf', 'x-template-filename': 'template-kedua.rtf' },
+    body: candidate
+  }), env);
+  const uploaded = await upload.json();
+  await worker.fetch(request('/api/admin/template/activate', { id: uploaded.version.id }, 'POST', { cookie }), env);
+  const historyResponse = await worker.fetch(request('/api/admin/template/history', undefined, 'GET', { cookie }), env);
+  const history = await historyResponse.json();
+  const previous = history.versions.find(item => item.id !== uploaded.version.id);
+  const restore = await worker.fetch(request('/api/admin/template/restore', { id: previous.id }, 'POST', { cookie }), env);
+  assert.equal(restore.status, 200);
+  const backup = await worker.fetch(request('/api/admin/template/backup', undefined, 'GET', { cookie }), env);
+  assert.equal(await backup.text(), template);
+});
+
+test('upload kandidat ditolak apabila binding R2 belum dikonfigurasi', async () => {
+  const { env } = await makeGoogleEnv();
+  const cookie = await loginAsAdmin(env);
+  const response = await worker.fetch(new Request('https://public.example/api/admin/template/upload', {
+    method: 'POST',
+    headers: { origin: 'https://public.example', cookie, 'content-type': 'application/rtf' },
+    body: template
+  }), env);
+  assert.equal(response.status, 503);
+  assert.match((await response.json()).message, /R2 belum terhubung/u);
 });
 
 test('pemetaan jenis PHD sesuai redaksi yang disepakati', () => {
