@@ -1,5 +1,14 @@
 # Changelog
 
+## v2.6.0 — Versioned RTF template management
+- Menambahkan backend Cloudflare R2 untuk menyimpan versi template RTF.
+- Menambahkan alur validasi → simpan sebagai kandidat → aktivasi manual.
+- Menambahkan riwayat template, pemulihan versi sebelumnya, dan backup template aktif.
+- Pencetakan RTF menggunakan versi aktif dari R2 jika binding tersedia; jika belum, tetap memakai template bawaan Static Assets.
+- Mempertahankan kop surat dan pemformatan placeholder Arial 12 pt karena template hanya diganti setelah validasi dan aktivasi.
+- Menambahkan pengujian dengan mock R2 untuk akses, upload, validasi, aktivasi, pemulihan, dan fallback.
+
+
 ## v2.5.0 — Administrator dashboard foundation
 - Mengganti layar sukses login dengan Dashboard Administrator.
 - Menampilkan status koneksi konfigurasi, pembacaan register, penguncian penulisan judul, dan validitas template RTF.
