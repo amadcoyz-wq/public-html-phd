@@ -635,7 +635,7 @@ const TEMPLATE_MANIFEST_KEY = 'templates/manifest.json';
 const TEMPLATE_VERSION_PREFIX = 'templates/versions/';
 
 function hasTemplateStorage(env) {
-  return Boolean(env.TEMPLATES && typeof env.TEMPLATES.get === 'function' && typeof env.TEMPLATES.put === 'function');
+  return Boolean(env.TEMPLATES_KV && typeof env.TEMPLATES_KV.get === 'function' && typeof env.TEMPLATES_KV.put === 'function');
 }
 
 function createTemplateVersionId() {
@@ -669,22 +669,20 @@ async function getStaticTemplate(env, url) {
 
 async function getTemplateManifest(env) {
   if (!hasTemplateStorage(env)) return null;
-  const object = await env.TEMPLATES.get(TEMPLATE_MANIFEST_KEY);
-  if (!object) return null;
+  const value = await env.TEMPLATES_KV.get(TEMPLATE_MANIFEST_KEY, { type: 'text', cacheTtl: 60 });
+  if (value === null) return null;
   let manifest;
-  try { manifest = JSON.parse(await object.text()); }
-  catch { throw new Error('Manifest riwayat template pada R2 tidak dapat dibaca. Jangan mengunggah template baru sebelum manifest diperiksa.'); }
+  try { manifest = JSON.parse(value); }
+  catch { throw new Error('Manifest riwayat template pada Workers KV tidak dapat dibaca. Jangan mengunggah template baru sebelum manifest diperiksa.'); }
   if (manifest.schemaVersion !== 1 || !Array.isArray(manifest.versions) ||
       (manifest.activeId !== null && typeof manifest.activeId !== 'string')) {
-    throw new Error('Struktur manifest riwayat template pada R2 tidak valid.');
+    throw new Error('Struktur manifest riwayat template pada Workers KV tidak valid.');
   }
   return manifest;
 }
 
 async function putTemplateManifest(env, manifest) {
-  await env.TEMPLATES.put(TEMPLATE_MANIFEST_KEY, JSON.stringify(manifest, null, 2), {
-    httpMetadata: { contentType: 'application/json; charset=utf-8' }
-  });
+  await env.TEMPLATES_KV.put(TEMPLATE_MANIFEST_KEY, JSON.stringify(manifest, null, 2));
 }
 
 async function ensureTemplateManifest(env, url) {
@@ -694,10 +692,7 @@ async function ensureTemplateManifest(env, url) {
   const now = new Date().toISOString();
   const id = createTemplateVersionId();
   const key = TEMPLATE_VERSION_PREFIX + id + '.rtf';
-  await env.TEMPLATES.put(key, content, {
-    httpMetadata: { contentType: 'application/rtf' },
-    customMetadata: { filename: 'NOTA_DINAS.rtf', versionId: id, source: 'static-seed' }
-  });
+  await env.TEMPLATES_KV.put(key, content);
   manifest = {
     schemaVersion: 1,
     activeId: id,
@@ -722,9 +717,8 @@ async function readTemplateVersion(env, version) {
   if (!version || typeof version.key !== 'string' || !version.key.startsWith(TEMPLATE_VERSION_PREFIX)) {
     throw new Error('Versi template tidak memiliki referensi penyimpanan yang valid.');
   }
-  const object = await env.TEMPLATES.get(version.key);
-  if (!object) throw new Error('File versi template tidak ditemukan pada R2. Aktivasi dibatalkan.');
-  const content = await object.text();
+  const content = await env.TEMPLATES_KV.get(version.key, { type: 'text', cacheTtl: 60 });
+  if (content === null) throw new Error('File versi template tidak ditemukan pada Workers KV. Aktivasi dibatalkan.');
   const inspection = inspectRtf(content);
   if (!inspection.valid) throw new Error('Versi template tersimpan tidak lolos validasi: ' + inspection.errors.join(' '));
   return content;
@@ -735,11 +729,11 @@ async function getActiveTemplate(env, url) {
     const manifest = await getTemplateManifest(env);
     if (manifest) {
       const version = manifest.versions.find(item => item.id === manifest.activeId);
-      if (!version) throw new Error('Versi template aktif tidak tercatat pada manifest R2.');
+      if (!version) throw new Error('Versi template aktif tidak tercatat pada manifest Workers KV.');
       return {
         content: await readTemplateVersion(env, version),
         filename: version.filename || 'NOTA_DINAS.rtf',
-        source: 'Cloudflare R2',
+        source: 'Cloudflare Workers KV',
         versionId: version.id
       };
     }
@@ -786,7 +780,7 @@ async function listTemplateVersions(env, url) {
         createdAt: null,
         activatedAt: null,
         kind: 'builtin',
-        status: 'Template bawaan · belum diarsipkan ke R2',
+        status: 'Template bawaan · belum diarsipkan ke KV',
         isActive: true,
         canRestore: false
       }]
@@ -814,7 +808,7 @@ async function listTemplateVersions(env, url) {
 
 async function uploadTemplateCandidate(env, url, request) {
   if (!hasTemplateStorage(env)) {
-    return json({ success: false, message: 'Penyimpanan Cloudflare R2 belum terhubung. Bucket dan binding TEMPLATES perlu dikonfigurasi terlebih dahulu.' }, 503);
+    return json({ success: false, message: 'Penyimpanan Cloudflare Workers KV belum terhubung. Namespace dan binding TEMPLATES_KV perlu dikonfigurasi terlebih dahulu.' }, 503);
   }
   const declaredLength = Number(request.headers.get('content-length') || 0);
   if (declaredLength > MAX_TEMPLATE_BYTES) {
@@ -837,10 +831,7 @@ async function uploadTemplateCandidate(env, url, request) {
     const id = createTemplateVersionId();
     const key = TEMPLATE_VERSION_PREFIX + id + '.rtf';
     const now = new Date().toISOString();
-    await env.TEMPLATES.put(key, content, {
-      httpMetadata: { contentType: 'application/rtf' },
-      customMetadata: { filename, versionId: id, source: 'administrator-upload' }
-    });
+    await env.TEMPLATES_KV.put(key, content);
     const version = {
       id, key, filename, sizeBytes, createdAt: now, activatedAt: null,
       kind: 'uploaded', sha256: ''
@@ -856,22 +847,22 @@ async function uploadTemplateCandidate(env, url, request) {
         id, filename, sizeBytes, createdAt: now,
         status: 'Kandidat · belum aktif'
       },
-      message: 'Template berhasil disimpan sebagai kandidat di Cloudflare R2. Template produksi belum berubah; aktifkan versi ini setelah pemeriksaan.'
+      message: 'Template berhasil disimpan sebagai kandidat di Cloudflare Workers KV. Template produksi belum berubah; aktifkan versi ini setelah pemeriksaan.'
     });
   } catch (error) {
-    return json({ success: false, message: error instanceof Error ? error.message : 'Template tidak dapat disimpan ke R2.' }, 503);
+    return json({ success: false, message: error instanceof Error ? error.message : 'Template tidak dapat disimpan ke Workers KV.' }, 503);
   }
 }
 
 async function activateTemplateVersion(env, body, restore = false) {
   if (!hasTemplateStorage(env)) {
-    return json({ success: false, message: 'Penyimpanan Cloudflare R2 belum terhubung.' }, 503);
+    return json({ success: false, message: 'Penyimpanan Cloudflare Workers KV belum terhubung.' }, 503);
   }
   const id = cleanString(body.id);
   if (!id || id.length > 100) return json({ success: false, message: 'ID versi template tidak valid.' }, 422);
   try {
     const manifest = await getTemplateManifest(env);
-    if (!manifest) return json({ success: false, message: 'Belum ada riwayat template pada R2.' }, 404);
+    if (!manifest) return json({ success: false, message: 'Belum ada riwayat template pada Workers KV.' }, 404);
     const version = manifest.versions.find(item => item.id === id);
     if (!version) return json({ success: false, message: 'Versi template tidak ditemukan.' }, 404);
     if (restore && !version.activatedAt) {
@@ -895,7 +886,7 @@ async function activateTemplateVersion(env, body, restore = false) {
         : 'Template kandidat berhasil diaktifkan. Pencetakan berikutnya akan menggunakan versi ini.'
     });
   } catch (error) {
-    return json({ success: false, message: error instanceof Error ? error.message : 'Versi template tidak dapat diaktifkan.' }, 503);
+    return json({ success: false, message: error instanceof Error ? error.message : 'Versi template tidak dapat diproses pada Workers KV.' }, 503);
   }
 }
 
@@ -933,7 +924,7 @@ async function getAdminDashboard(request, env, url) {
   }
   return json({
     success: true,
-    version: '2.6.0',
+    version: '2.6.1',
     generatedAt: new Date().toISOString(),
     system: {
       googleSheetsConfigured: googleConfigured,
@@ -1080,7 +1071,7 @@ async function apiHandler(request, env, url) {
     return json({
       success: true,
       app: 'Public HTML Nota Dinas',
-      version: '2.6.0',
+      version: '2.6.1',
       googleSheetsConfigured: googleConfigured,
       readEnabled: String(env.ALLOW_DATA_REGISTER_READ || '').toLowerCase() === 'true',
       titleWriteEnabled: String(env.ALLOW_TITLE_WRITE || '').toLowerCase() === 'true'
