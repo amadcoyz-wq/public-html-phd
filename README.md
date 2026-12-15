@@ -1,4 +1,4 @@
-# PUBLIC HTML PHD — Cloudflare Worker v2.6.0
+# PUBLIC HTML PHD — Cloudflare Worker v2.6.1
 
 Public HTML untuk pencetakan Nota Dinas berdasarkan Nomor Register ADMIN PHD. Paket menggunakan JavaScript Cloudflare Workers dan Cloudflare Static Assets. Tidak membutuhkan XAMPP, PHP, atau server lokal.
 
@@ -185,6 +185,10 @@ Satu placeholder `#JENIS_PHD` digunakan pada template.
 
 Target Worker: `https://public-html-phd.amadcoyz.workers.dev`. Source code berada pada repository `amadcoyz-wq/public-html-phd` branch `main`. Setelah perubahan masuk ke `main`, pastikan build/deployment terbaru berstatus sukses di Cloudflare Workers. Sebelum login administrator digunakan, Secret `ADMIN_PASSWORD` pada Worker Public HTML harus sudah dipasang sama persis dengan Secret pada Worker `portal-umum-phd`.
 
+
+## Preservasi variabel Cloudflare Dashboard
+
+Konfigurasi Wrangler menetapkan `keep_vars: true`, dan workflow deployment memakai `wrangler deploy --keep-vars`. Pengaturan ini mempertahankan environment variables non-secret yang dikelola melalui Cloudflare Dashboard dan tidak didefinisikan di `wrangler.jsonc`, seperti `GOOGLE_SERVICE_ACCOUNT_EMAIL`. Cloudflare menyatakan bahwa secret terenkripsi tidak dihapus saat deployment, terlepas dari opsi `keep-vars`.
 
 ## Deployment Production melalui GitHub Actions
 
