@@ -124,6 +124,7 @@ test('konfigurasi menunjuk Spreadsheet produksi, membatasi login, dan tetap meng
   assert.equal(wranglerConfig.vars.ADMIN_PHD_SPREADSHEET_ID, '1yhrRFJBzsmn1P536pMIx1I243erXhealF0mpYijmmXo');
   assert.equal(wranglerConfig.vars.ALLOW_DATA_REGISTER_READ, 'true');
   assert.equal(wranglerConfig.vars.ALLOW_TITLE_WRITE, 'false');
+  assert.equal(wranglerConfig.keep_vars, true);
   assert.deepEqual(wranglerConfig.kv_namespaces, [{ binding: 'TEMPLATES_KV', id: 'e3ecbe394d5a4ea8bd6d5f9066e84ef4' }]);
   assert.deepEqual(wranglerConfig.assets.run_worker_first, ['/api/*']);
   assert.equal(wranglerConfig.assets.html_handling, 'auto-trailing-slash');
