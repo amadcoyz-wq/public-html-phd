@@ -139,6 +139,14 @@ test('login gagal tertutup jika rate limiter belum tersedia', async () => {
   assert.equal(response.status, 503);
 });
 
+test('login gagal jika SESSION_SIGNING_SECRET belum dikonfigurasi', async () => {
+  const { env } = await makeGoogleEnv();
+  delete env.SESSION_SIGNING_SECRET;
+  const response = await worker.fetch(request('/api/admin/login', { password: '2468' }), env);
+  assert.equal(response.status, 503);
+  assert.match((await response.json()).message, /SESSION_SIGNING_SECRET/u);
+});
+
 test('login membatasi percobaan password dan memeriksa same-origin', async () => {
   const { env } = await makeGoogleEnv({ loginLimiter: { limit: async () => ({ success: false }) } });
   const limited = await worker.fetch(request('/api/admin/login', { password: '2468' }), env);
@@ -163,6 +171,14 @@ test('status sesi administrator dan logout bekerja melalui cookie HttpOnly', asy
   const logout = await worker.fetch(request('/api/admin/logout', {}, 'POST', { cookie }), env);
   assert.equal(logout.status, 200);
   assert.match(logout.headers.get('set-cookie') || '', /Max-Age=0/u);
+});
+
+test('sesi administrator terikat pada password dan signing secret privat', async () => {
+  const { env } = await makeGoogleEnv();
+  const cookie = await loginAsAdmin(env);
+  env.SESSION_SIGNING_SECRET = 'changed-signing-secret';
+  const response = await worker.fetch(request('/api/admin/session', undefined, 'GET', { cookie }), env);
+  assert.equal(response.status, 401);
 });
 
 test('route Pengaturan menyajikan halaman login tersendiri tanpa mengunci halaman cetak', async () => {
