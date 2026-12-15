@@ -1,0 +1,35 @@
+PUBLIC HTML PHD — TEST REPORT v2.6.1
+Tanggal: 15 Desember 2026
+Branch: main
+
+PERUBAHAN
+- Backend penyimpanan versi template dimigrasikan dari Cloudflare R2 ke Cloudflare Workers KV.
+- Binding yang diharapkan: TEMPLATES_KV.
+- Nama namespace yang disarankan: ADMIN_PHD_TEMPLATES.
+- Template kandidat disimpan sebagai key terpisah.
+- Manifest riwayat menyimpan metadata versi dan ID template aktif.
+- Aktivasi dan pemulihan memperbarui manifest.
+- Pencetakan memakai template aktif Workers KV jika binding tersedia.
+- Fallback ke template bawaan Cloudflare Static Assets tetap aktif bila namespace belum dikonfigurasi.
+- Tidak ada perubahan pada Google Sheets, kop surat, placeholder, atau format Arial 12 pt.
+- Batas upload aplikasi tetap 10 MB.
+
+PENGUJIAN
+- Riwayat template dilindungi sesi administrator.
+- Upload kandidat menyimpan template awal dan kandidat.
+- Kandidat tidak otomatis menjadi template aktif.
+- File RTF tidak valid tidak ditulis ke KV.
+- Aktivasi kandidat mengganti template yang dipakai pencetakan.
+- Pemulihan mengembalikan versi sebelumnya.
+- Upload ditolak bila binding KV belum dikonfigurasi.
+- Pengelolaan template tidak menulis data ke Google Sheets.
+
+KONFIGURASI
+- Buat namespace Workers KV bernama ADMIN_PHD_TEMPLATES.
+- Hubungkan dengan binding TEMPLATES_KV.
+- Tambahkan namespace_id yang sebenarnya pada wrangler.jsonc sebelum deployment Production.
+- Sebelum binding tersedia, template bawaan Static Assets tetap digunakan.
+- Workers KV eventually consistent; propagasi perubahan dapat memerlukan hingga sekitar 60 detik.
+
+HASIL PASS/FAIL
+- Menunggu GitHub Actions setelah commit.
