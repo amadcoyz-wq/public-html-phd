@@ -1,5 +1,13 @@
 # Changelog
 
+## v2.4.1 — Fix redirect loop on settings page
+- Menghapus pemaksaan Worker-first untuk `/pengaturan*`.
+- Menghapus rewrite manual `/pengaturan/` menjadi `/pengaturan/index.html` yang memicu redirect bolak-balik pada Cloudflare Static Assets.
+- Membiarkan Cloudflare Static Assets menyajikan folder index sesuai canonical URL `/pengaturan/`.
+- Menambahkan regression test untuk memastikan path Pengaturan diteruskan tanpa rewrite.
+- Mempertahankan Worker-first hanya untuk `/api/*`.
+
+
 ## v2.4.0 — Password-only administrator access
 - Menambahkan halaman `/pengaturan/` dengan login password-only tanpa username.
 - Menggunakan Secret `ADMIN_PASSWORD` yang sama dengan Worker `portal-umum-phd`; secret tetap disimpan hanya di Cloudflare.
