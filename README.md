@@ -1,6 +1,15 @@
-# PUBLIC HTML PHD — Cloudflare Worker v2.4.1
+# PUBLIC HTML PHD — Cloudflare Worker v2.5.0
 
 Public HTML untuk pencetakan Nota Dinas berdasarkan Nomor Register ADMIN PHD. Paket menggunakan JavaScript Cloudflare Workers dan Cloudflare Static Assets. Tidak membutuhkan XAMPP, PHP, atau server lokal.
+
+## Perubahan v2.5.0
+
+- Menambahkan Dashboard Administrator setelah login.
+- Menambahkan ringkasan status Google Sheets, pembacaan register, penguncian simpan judul, dan template RTF.
+- Menambahkan pemeriksaan template RTF aktif dan validasi file kandidat tanpa mengubah template produksi.
+- Menambahkan tampilan aturan referensi SKPD serta uji pemetaan jabatan.
+- Seluruh endpoint dashboard memerlukan sesi administrator; operasi tulis Spreadsheet tetap mengikuti penguncian yang ada.
+- Penyimpanan template versi dan perubahan referensi belum diaktifkan; memerlukan penyimpanan Cloudflare pada tahap berikutnya.
 
 ## Perbaikan v2.4.1
 
@@ -35,6 +44,12 @@ Public HTML untuk pencetakan Nota Dinas berdasarkan Nomor Register ADMIN PHD. Pa
 - Penulisan judul tetap terkunci secara default (`ALLOW_TITLE_WRITE=false`) sampai kredensial dan koneksi diuji.
 - Snapshot sesi hanya menyimpan nomor baris dan judul awal; token QR, kontak peneliti, dan data privat lain tidak disimpan di token sesi.
 - Endpoint ping memeriksa akses Google, keberadaan tab, dan header permohonan tanpa menulis data.
+
+## Pengujian v2.5.0
+
+- 26 pengujian otomatis direncanakan untuk dijalankan melalui GitHub Actions.
+- Termasuk pengujian akses dashboard, validasi RTF, dan preview pemetaan SKPD.
+- Laporan hasil final diperbarui setelah workflow selesai.
 
 ## Pengujian v2.4.1
 
