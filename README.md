@@ -47,9 +47,10 @@ Public HTML untuk pencetakan Nota Dinas berdasarkan Nomor Register ADMIN PHD. Pa
 
 ## Pengujian v2.5.0
 
-- 26 pengujian otomatis direncanakan untuk dijalankan melalui GitHub Actions.
+- 26 pengujian otomatis PASS, 0 FAIL.
+- Pemeriksaan sintaks JavaScript dan `npx wrangler deploy --dry-run` berhasil.
 - Termasuk pengujian akses dashboard, validasi RTF, dan preview pemetaan SKPD.
-- Laporan hasil final diperbarui setelah workflow selesai.
+- Laporan: `TEST_REPORT_v2.5.0.txt`.
 
 ## Pengujian v2.4.1
 
