@@ -12,6 +12,7 @@ Public HTML berkomunikasi langsung dengan Google Sheets API menggunakan Google C
 - Secret Cloudflare `ADMIN_PASSWORD` pada Worker `public-html-phd` harus sama persis dengan Secret `ADMIN_PASSWORD` pada Worker `portal-umum-phd`.
 - Password tidak ditanam pada HTML, JavaScript, `wrangler.jsonc`, atau repository.
 - Sesi berlaku 8 jam dan disimpan pada cookie `HttpOnly`, `Secure`, `SameSite=Strict`, dengan prefix `__Host-`.
+- Tanda tangan sesi menggunakan gabungan `ADMIN_PASSWORD` dan `SESSION_SIGNING_SECRET`; perubahan salah satu secret membatalkan sesi yang sudah ada.
 - Binding `ADMIN_LOGIN_LIMITER` membatasi 5 percobaan per 60 detik per kombinasi alamat IP dan user-agent.
 - Login Portal UMUM PHD tidak otomatis membuka sesi Pengaturan Public HTML; kedua Worker memiliki sesi terpisah.
 - Endpoint `POST /api/register/title` memerlukan sesi administrator dan tetap tunduk pada `ALLOW_TITLE_WRITE`.
