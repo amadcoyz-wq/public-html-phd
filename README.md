@@ -1,8 +1,8 @@
-# PUBLIC HTML PHD — Cloudflare Worker v2.5.0
+# PUBLIC HTML PHD — Cloudflare Worker v2.6.0
 
 Public HTML untuk pencetakan Nota Dinas berdasarkan Nomor Register ADMIN PHD. Paket menggunakan JavaScript Cloudflare Workers dan Cloudflare Static Assets. Tidak membutuhkan XAMPP, PHP, atau server lokal.
 
-## Perubahan v2.5.0
+## Perubahan v2.6.0
 
 - Menambahkan Dashboard Administrator setelah login.
 - Menambahkan ringkasan status Google Sheets, pembacaan register, penguncian simpan judul, dan template RTF.
@@ -45,12 +45,12 @@ Public HTML untuk pencetakan Nota Dinas berdasarkan Nomor Register ADMIN PHD. Pa
 - Snapshot sesi hanya menyimpan nomor baris dan judul awal; token QR, kontak peneliti, dan data privat lain tidak disimpan di token sesi.
 - Endpoint ping memeriksa akses Google, keberadaan tab, dan header permohonan tanpa menulis data.
 
-## Pengujian v2.5.0
+## Pengujian v2.6.0
 
 - 26 pengujian otomatis PASS, 0 FAIL.
 - Pemeriksaan sintaks JavaScript dan `npx wrangler deploy --dry-run` berhasil.
 - Termasuk pengujian akses dashboard, validasi RTF, dan preview pemetaan SKPD.
-- Laporan: `TEST_REPORT_v2.5.0.txt`.
+- Laporan: `TEST_REPORT_v2.6.0.txt`.
 
 ## Pengujian v2.4.1
 
@@ -186,3 +186,20 @@ Satu placeholder `#JENIS_PHD` digunakan pada template.
 - Deployment live dan pengujian terhadap Spreadsheet produksi.
 
 Target Worker: `https://public-html-phd.amadcoyz.workers.dev`. Source code berada pada repository `amadcoyz-wq/public-html-phd` branch `main`. Setelah perubahan masuk ke `main`, pastikan build/deployment terbaru berstatus sukses di Cloudflare Workers. Sebelum login administrator digunakan, Secret `ADMIN_PASSWORD` pada Worker Public HTML harus sudah dipasang sama persis dengan Secret pada Worker `portal-umum-phd`.
+
+
+## Pengelolaan Template RTF v2.6.0
+
+Dashboard administrator mendukung alur template berbasis Cloudflare R2:
+- Template kandidat divalidasi sebelum disimpan.
+- Upload menyimpan file sebagai kandidat dan tidak langsung mengganti template aktif.
+- Aktivasi dilakukan melalui tindakan administrator yang terpisah.
+- Versi yang pernah aktif disimpan dalam riwayat dan dapat dipulihkan.
+- Backup template aktif hanya dapat diunduh setelah autentikasi administrator.
+- Template bawaan dari Static Assets tetap digunakan sampai binding R2 tersedia.
+- Batas ukuran template 10 MB; placeholder wajib, struktur RTF, dan format hasil Arial 12 pt tetap diperiksa.
+- Binding yang diharapkan: `TEMPLATES`; nama bucket yang direncanakan: `public-html-phd-templates`.
+- Bucket tidak boleh diaktifkan sebagai public bucket; akses dilakukan melalui Worker yang memerlukan sesi administrator.
+
+**Catatan deployment:** buat bucket R2 `public-html-phd-templates`, kemudian tambahkan binding `TEMPLATES` pada `wrangler.jsonc` sebelum fitur penyimpanan versi diaktifkan pada Production.
+
