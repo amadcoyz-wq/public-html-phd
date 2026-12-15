@@ -1,12 +1,12 @@
 PUBLIC HTML PHD — TEST REPORT v2.4.0
 Tanggal: 15 Desember 2026
 Branch: main
-Commit yang diuji: 02f9658845530a4f6555912e1a1f5581e31b8c7f
-GitHub Actions run: 49538202316
+Commit yang diuji: 72df000805f400eb0cc131918c047d079310592a
+GitHub Actions run: 49538630837
 Workflow: Public HTML tests
 
 HASIL
-- npm test: 19 PASS, 0 FAIL.
+- npm test: 21 PASS, 0 FAIL.
 - Wrangler deploy --dry-run: PASS.
 - JavaScript syntax checks (Worker, halaman cetak, dan halaman Pengaturan): PASS.
 - Build/configuration validation: PASS.
@@ -14,24 +14,25 @@ HASIL
 
 CAKUPAN PENGUJIAN
 1. Konfigurasi Spreadsheet produksi, akses baca, status penguncian tulis, route Pengaturan, dan rate limiter.
-2. Login administrator hanya menggunakan password tanpa username.
-3. Password benar menghasilkan sesi 8 jam.
-4. Password salah ditolak.
-5. Login gagal tertutup bila rate limiter tidak tersedia.
+2. Login administrator hanya menggunakan password tanpa username; password benar membuat sesi 8 jam.
+3. Password yang salah ditolak.
+4. Login gagal tertutup bila rate limiter tidak tersedia.
+5. Login gagal tertutup bila SESSION_SIGNING_SECRET tidak tersedia.
 6. Batas percobaan login dan pemeriksaan same-origin.
 7. Pemeriksaan sesi melalui cookie HttpOnly dan proses logout.
-8. Route /pengaturan menyajikan halaman login terpisah.
-9. Pemetaan jenis PHD dan redaksi dokumen.
-10. Validasi template RTF dan seluruh placeholder wajib.
-11. Pemrosesan RTF, struktur kurung, dan format Title Case.
-12. Pemetaan jabatan SKPD.
-13. Ping Google Sheets tanpa operasi tulis.
-14. Lookup register tanpa mengirim field privat ke browser.
-15. Endpoint simpan judul menolak permintaan tanpa sesi administrator.
-16. Simpan judul setelah login hanya memperbarui satu sel kolom G.
-17. Pemeriksaan konflik membatalkan simpan jika judul Spreadsheet berubah.
-18. Penulisan judul tetap terkunci saat ALLOW_TITLE_WRITE=false.
-19. Halaman cetak tetap publik dan judul sementara dapat dicetak tanpa penulisan ke Spreadsheet.
+8. Sesi terikat pada ADMIN_PASSWORD dan SESSION_SIGNING_SECRET; perubahan signing secret membatalkan sesi.
+9. Route /pengaturan menyajikan halaman login terpisah.
+10. Pemetaan jenis PHD dan redaksi dokumen.
+11. Validasi template RTF dan seluruh placeholder wajib.
+12. Pemrosesan RTF, struktur kurung, dan format Title Case.
+13. Pemetaan jabatan SKPD.
+14. Ping Google Sheets tanpa operasi tulis.
+15. Lookup register tanpa mengirim field privat ke browser.
+16. Endpoint simpan judul menolak permintaan tanpa sesi administrator.
+17. Simpan judul setelah login hanya memperbarui satu sel kolom G.
+18. Pemeriksaan konflik membatalkan simpan jika judul Spreadsheet berubah.
+19. Penulisan judul tetap terkunci saat ALLOW_TITLE_WRITE=false.
+20. Halaman cetak tetap publik dan judul sementara dapat dicetak tanpa penulisan ke Spreadsheet.
 
 BATAS PENGUJIAN
 - Pengujian Google Sheets menggunakan mock API; tidak menulis atau mengubah Spreadsheet produksi.
@@ -41,4 +42,4 @@ BATAS PENGUJIAN
 - Setelah Secret dipasang dan Worker ter-deploy, lakukan uji login langsung pada /pengaturan/.
 
 KESIMPULAN
-Seluruh 19 pengujian otomatis lulus dan Wrangler dry-run berhasil. Fondasi login password-only administrator serta pemisahan akses publik dan administrator siap untuk konfigurasi Secret dan pengujian langsung pada Worker.
+Seluruh 21 pengujian otomatis lulus dan Wrangler dry-run berhasil. Fondasi login password-only administrator serta pemisahan akses publik dan administrator siap untuk konfigurasi Secret dan pengujian langsung pada Worker.
