@@ -29,5 +29,11 @@
         "period": 60
       }
     }
+  ],
+  "kv_namespaces": [
+    {
+      "binding": "TEMPLATES_KV",
+      "id": "e3ecbe394d5a4ea8bd6d5f9066e84ef4"
+    }
   ]
 }
