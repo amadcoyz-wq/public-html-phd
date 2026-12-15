@@ -34,10 +34,10 @@ function normalize(value) {
 }
 
 function toTitleCase(value) {
-  const text = cleanString(value).replace(/\\s+/gu, ' ').toLocaleLowerCase('id-ID');
-  const titled = text.replace(/(^|[\\s([{/-])([\\p{L}\\p{N}])/gu, (_, separator, character) => `${separator}${character.toLocaleUpperCase('id-ID')}`);
+  const text = cleanString(value).replace(/\s+/gu, ' ').toLocaleLowerCase('id-ID');
+  const titled = text.replace(/(^|[^\p{L}\p{N}])([\p{L}\p{N}])/gu, (_, separator, character) => separator + character.toLocaleUpperCase('id-ID'));
   // Preserve common Indonesian government abbreviations used in legal-product titles.
-  return titled.replace(/\\b(APBD|APBN|ASN|BLUD|BUMD|BUMN|DPRD|KORPRI|NIP|NIK|NPWP|OPD|PHD|PNS|PPPK|POLRI|RSUD|SKPD|SOP|SPJ|SPM|TNI|TPP|UUD)\\b/giu, match => match.toLocaleUpperCase('id-ID'));
+  return titled.replace(/\b(APBD|APBN|ASN|BLUD|BUMD|BUMN|DPRD|KORPRI|NIP|NIK|NPWP|OPD|PHD|PNS|PPPK|POLRI|RSUD|SKPD|SOP|SPJ|SPM|TNI|TPP|UUD)\b/giu, match => match.toLocaleUpperCase('id-ID'));
 }
 
 function toDocumentText(jenis) {
