@@ -7,9 +7,9 @@
     "directory": "./public",
     "binding": "ASSETS",
     "run_worker_first": [
-      "/api/*",
-      "/pengaturan*"
-    ]
+      "/api/*"
+    ],
+    "html_handling": "auto-trailing-slash"
   },
   "vars": {
     "ALLOW_DATA_REGISTER_READ": "true",
