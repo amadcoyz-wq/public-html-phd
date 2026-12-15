@@ -4,6 +4,7 @@
 - Menambahkan halaman `/pengaturan/` dengan login password-only tanpa username.
 - Menggunakan Secret `ADMIN_PASSWORD` yang sama dengan Worker `portal-umum-phd`; secret tetap disimpan hanya di Cloudflare.
 - Menambahkan sesi administrator 8 jam dengan cookie `HttpOnly`, `Secure`, dan `SameSite=Strict`.
+- Mengikat tanda tangan sesi pada `ADMIN_PASSWORD` dan `SESSION_SIGNING_SECRET` agar sesi tidak bergantung pada PIN saja.
 - Membatasi login dengan Cloudflare Rate Limiting: 5 percobaan per 60 detik.
 - Melindungi endpoint simpan judul dengan sesi administrator.
 - Mempertahankan halaman cetak publik tanpa login dan mengizinkan judul sementara pada dokumen RTF tanpa menulis ke Spreadsheet.
