@@ -161,4 +161,4 @@ Satu placeholder `#JENIS_PHD` digunakan pada template.
 - Integrasi PH-SKPD-Auto pada formulir Permohonan SK Baru ADMIN PHD.
 - Deployment live dan pengujian terhadap Spreadsheet produksi.
 
-Paket ini adalah source code dan pengujian lokal. Paket belum dinyatakan live sampai repository dihubungkan ke Cloudflare, kredensial dikonfigurasi, dan koneksi produksi diuji.
+Target Worker: `https://public-html-phd.amadcoyz.workers.dev`. Source code berada pada repository `amadcoyz-wq/public-html-phd` branch `main`. Setelah perubahan masuk ke `main`, pastikan build/deployment terbaru berstatus sukses di Cloudflare Workers. Sebelum login administrator digunakan, Secret `ADMIN_PASSWORD` pada Worker Public HTML harus sudah dipasang sama persis dengan Secret pada Worker `portal-umum-phd`.
