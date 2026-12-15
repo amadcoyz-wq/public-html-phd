@@ -1,6 +1,13 @@
-# PUBLIC HTML PHD — Cloudflare Worker v2.4.0
+# PUBLIC HTML PHD — Cloudflare Worker v2.4.1
 
 Public HTML untuk pencetakan Nota Dinas berdasarkan Nomor Register ADMIN PHD. Paket menggunakan JavaScript Cloudflare Workers dan Cloudflare Static Assets. Tidak membutuhkan XAMPP, PHP, atau server lokal.
+
+## Perbaikan v2.4.1
+
+- Memperbaiki redirect loop pada halaman `/pengaturan/`.
+- Halaman Pengaturan disajikan langsung oleh Cloudflare Static Assets dengan canonical trailing slash.
+- Worker dijalankan lebih dahulu hanya untuk endpoint `/api/*`; tidak ada lagi rewrite `/pengaturan/` ke `/pengaturan/index.html`.
+- `assets.html_handling` ditetapkan secara eksplisit ke `auto-trailing-slash`.
 
 ## Perubahan utama v2.4.0
 
