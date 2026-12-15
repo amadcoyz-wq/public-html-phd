@@ -1,6 +1,14 @@
-# PUBLIC HTML PHD — Cloudflare Worker v2.3.1
+# PUBLIC HTML PHD — Cloudflare Worker v2.4.0
 
 Public HTML untuk pencetakan Nota Dinas berdasarkan Nomor Register ADMIN PHD. Paket menggunakan JavaScript Cloudflare Workers dan Cloudflare Static Assets. Tidak membutuhkan XAMPP, PHP, atau server lokal.
+
+## Perubahan utama v2.4.0
+
+- Menambahkan halaman Pengaturan administrator dengan login password-only; username tidak diperlukan.
+- Password Pengaturan memakai nilai Secret `ADMIN_PASSWORD` yang sama dengan Worker `portal-umum-phd`.
+- Halaman Cetak Nota Dinas tetap terbuka tanpa login; sesi hanya digunakan untuk fungsi administrator.
+- Perubahan judul dapat dipakai sementara untuk mencetak RTF; penyimpanan permanen membutuhkan sesi administrator dan `ALLOW_TITLE_WRITE=true`.
+- Sesi administrator berlaku 8 jam, menggunakan cookie `HttpOnly`, `Secure`, `SameSite=Strict`, dan pembatasan 5 percobaan per 60 detik.
 
 ## Perubahan utama v2.3.1
 
@@ -38,8 +46,12 @@ Worker Public HTML terpisah dari Worker ADMIN PHD. Paket ini tidak mengubah repo
 - `GET /api/health` — status konfigurasi tanpa menghubungi Google.
 - `POST /api/ping` — memeriksa autentikasi Google, akses Spreadsheet, keberadaan tab, dan header `PERMOHONAN KOREKSI`; tidak menulis data.
 - `POST /api/register/lookup` — membaca `PERMOHONAN KOREKSI!A2:G` dan memilih satu register di sisi Worker.
-- `POST /api/register/title` — memperbarui satu sel kolom G saja; terkunci jika `ALLOW_TITLE_WRITE=false`.
-- `POST /api/document/rtf` — membuat RTF dari snapshot register yang telah dimuat.
+- `GET /api/admin/session` — memeriksa sesi administrator.
+- `POST /api/admin/login` — login Pengaturan hanya dengan password.
+- `POST /api/admin/logout` — mengakhiri sesi administrator.
+- `POST /api/register/title` — memperbarui satu sel kolom G saja; memerlukan sesi administrator dan `ALLOW_TITLE_WRITE=true`.
+- `POST /api/document/rtf` — membuat RTF dari snapshot register; judul sementara boleh dicetak tanpa disimpan ke Spreadsheet.
+- `GET /pengaturan/` — halaman login Pengaturan administrator.
 
 ## Persiapan Google Cloud dan Spreadsheet
 
@@ -83,8 +95,11 @@ Tambahkan Secrets:
 
 - `GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY` — nilai `private_key` dari JSON service account, termasuk baris BEGIN/END. Jika ditempel sebagai satu baris, gunakan karakter `\\n` untuk baris baru.
 - `SESSION_SIGNING_SECRET` — string acak panjang minimal 32 karakter, khusus Public HTML.
+- `ADMIN_PASSWORD` — Secret password/PIN ADMIN 4 digit yang harus sama persis dengan Secret `ADMIN_PASSWORD` pada Worker `portal-umum-phd`. Masukkan langsung melalui Cloudflare Dashboard; jangan masukkan ke GitHub atau chat.
 
-Jangan gunakan API Key Apps Script pada versi ini. URL deployment Apps Script yang sebelumnya diberikan tidak dipanggil oleh Worker v2.3.1.
+Binding rate limiter `ADMIN_LOGIN_LIMITER` sudah didefinisikan di `wrangler.jsonc` dengan batas 5 percobaan per 60 detik.
+
+Jangan gunakan API Key Apps Script pada versi ini. URL deployment Apps Script yang sebelumnya diberikan tidak dipanggil oleh Worker v2.4.0.
 
 ### 5. Deploy
 
@@ -132,8 +147,7 @@ Satu placeholder `#JENIS_PHD` digunakan pada template.
 
 ## Belum termasuk
 
-- Login administrator dan dashboard pengaturan Public HTML.
-- Unggah, validasi, aktivasi, arsip, dan pemulihan template RTF melalui dashboard.
+- Modul pengelolaan template RTF (unggah, validasi, aktivasi, arsip, dan pemulihan) melalui dashboard.
 - Penyimpanan template dinamis di R2.
 - Penyimpanan referensi SKPD dinamis di D1.
 - Tombol Cetak pada halaman publik ADMIN PHD.
