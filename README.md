@@ -178,8 +178,6 @@ Satu placeholder `#JENIS_PHD` digunakan pada template.
 
 ## Belum termasuk
 
-- 
-- 
 - Penyimpanan referensi SKPD dinamis di D1.
 - Tombol Cetak pada halaman publik ADMIN PHD.
 - Integrasi PH-SKPD-Auto pada formulir Permohonan SK Baru ADMIN PHD.
@@ -188,18 +186,17 @@ Satu placeholder `#JENIS_PHD` digunakan pada template.
 Target Worker: `https://public-html-phd.amadcoyz.workers.dev`. Source code berada pada repository `amadcoyz-wq/public-html-phd` branch `main`. Setelah perubahan masuk ke `main`, pastikan build/deployment terbaru berstatus sukses di Cloudflare Workers. Sebelum login administrator digunakan, Secret `ADMIN_PASSWORD` pada Worker Public HTML harus sudah dipasang sama persis dengan Secret pada Worker `portal-umum-phd`.
 
 
-## Pengelolaan Template RTF v2.6.1
+## Pengelolaan Template RTF v2.6.1 — Workers KV
 
-Dashboard administrator mendukung alur template berbasis Cloudflare Workers KV:
-- Template kandidat divalidasi sebelum disimpan.
-- Upload menyimpan file sebagai kandidat dan tidak langsung mengganti template aktif.
-- Aktivasi dilakukan melalui tindakan administrator yang terpisah.
-- Versi yang pernah aktif disimpan dalam riwayat dan dapat dipulihkan.
-- Backup template aktif hanya dapat diunduh setelah autentikasi administrator.
-- Template bawaan dari Static Assets tetap digunakan sampai binding Workers KV tersedia.
-- Batas ukuran template 10 MB; placeholder wajib, struktur RTF, dan format hasil Arial 12 pt tetap diperiksa.
-- Binding yang diharapkan: `TEMPLATES`; nama namespace yang direncanakan: `public-html-phd-templates`.
-- Bucket tidak boleh diaktifkan sebagai public namespace; akses dilakukan melalui Worker yang memerlukan sesi administrator.
-
-**Catatan deployment:** buat namespace KV `ADMIN_PHD_TEMPLATES`, kemudian tambahkan binding `TEMPLATES_KV` pada `wrangler.jsonc` sebelum fitur penyimpanan versi diaktifkan pada Production.
+Penyimpanan versi template menggunakan Cloudflare Workers KV:
+- Binding yang diharapkan: `TEMPLATES_KV`.
+- Nama namespace yang disarankan: `ADMIN_PHD_TEMPLATES`.
+- Buat namespace KV melalui Cloudflare Dashboard, lalu hubungkan namespace tersebut ke Worker dengan binding `TEMPLATES_KV`.
+- Setelah namespace dibuat, isi `namespace_id` sebenarnya pada bagian `kv_namespaces` di `wrangler.jsonc`, kemudian commit agar deployment GitHub/Cloudflare menggunakan binding yang sama.
+- Template aktif, kandidat, dan manifest riwayat disimpan sebagai key terpisah.
+- Upload kandidat tidak mengubah template aktif; aktivasi dan pemulihan tetap memerlukan tindakan administrator.
+- Batas upload aplikasi tetap 10 MB, di bawah batas ukuran nilai per-key Workers KV.
+- Workers KV bersifat eventually consistent; perubahan versi aktif dapat memerlukan hingga sekitar 60 detik untuk tersebar ke lokasi Cloudflare lain.
+- Namespace tidak dibuat publik; semua operasi dilakukan melalui Worker yang memerlukan sesi administrator.
+- Bila binding belum tersedia, template bawaan pada Static Assets tetap digunakan dan fitur upload/aktivasi dinonaktifkan.
 
