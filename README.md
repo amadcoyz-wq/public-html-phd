@@ -192,7 +192,7 @@ Penyimpanan versi template menggunakan Cloudflare Workers KV:
 - Binding yang diharapkan: `TEMPLATES_KV`.
 - Nama namespace yang disarankan: `ADMIN_PHD_TEMPLATES`.
 - Buat namespace KV melalui Cloudflare Dashboard, lalu hubungkan namespace tersebut ke Worker dengan binding `TEMPLATES_KV`.
-- Setelah namespace dibuat, isi `namespace_id` sebenarnya pada bagian `kv_namespaces` di `wrangler.jsonc`, kemudian commit agar deployment GitHub/Cloudflare menggunakan binding yang sama.
+- Namespace ID sudah dipasang pada `wrangler.jsonc` dengan binding `TEMPLATES_KV`; konfigurasi ini akan ikut pada deployment berikutnya.
 - Template aktif, kandidat, dan manifest riwayat disimpan sebagai key terpisah.
 - Upload kandidat tidak mengubah template aktif; aktivasi dan pemulihan tetap memerlukan tindakan administrator.
 - Batas upload aplikasi tetap 10 MB, di bawah batas ukuran nilai per-key Workers KV.
