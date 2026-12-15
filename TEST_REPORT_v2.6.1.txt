@@ -31,8 +31,27 @@ KONFIGURASI
 - Sebelum binding tersedia, template bawaan Static Assets tetap digunakan.
 - Workers KV eventually consistent; propagasi perubahan dapat memerlukan hingga sekitar 60 detik.
 
+PENGUJIAN MANUAL PRODUCTION
+- Dashboard administrator menampilkan Workers KV: Terhubung.
+- Template RTF aktif lolos validasi placeholder dan struktur RTF.
+- Template bawaan berhasil disimpan sebagai kandidat/versi terpisah di KV.
+- Aktivasi kandidat berhasil; versi sebelumnya tetap tersedia.
+- Pemulihan versi sebelumnya berhasil.
+- Pengguna mengonfirmasi hasil dokumen RTF sesuai: kop surat, isi, tata letak, dan posisi tanda tangan.
+- Pengaturan Google Sheets tetap perlu dikonfirmasi melalui tombol Uji Koneksi setelah deployment pemeliharaan berikutnya; dashboard sempat menampilkan status Belum lengkap.
+
+PRESERVASI ENVIRONMENT VARIABLES
+- Wrangler sebelumnya menggunakan perilaku default yang dapat menghapus/menimpa variable non-secret yang dibuat melalui Cloudflare Dashboard saat deploy.
+- keep_vars: true ditambahkan pada wrangler.jsonc.
+- Workflow deploy menggunakan npx wrangler deploy --keep-vars.
+- Tujuannya mempertahankan variable dashboard seperti GOOGLE_SERVICE_ACCOUNT_EMAIL; secret terenkripsi tetap dipertahankan oleh Cloudflare.
+- Perubahan ini sudah lulus pengujian CI, tetapi perlu deployment Production berikutnya untuk berlaku.
+
 HASIL PASS/FAIL
 - 32 PASS, 0 FAIL.
-- GitHub Actions run: 49550674625.
+- GitHub Actions test run: 49573938169.
 - Pemeriksaan sintaks JavaScript: PASS.
-- Validasi konfigurasi Wrangler: PASS.
+- Validasi konfigurasi Wrangler termasuk binding TEMPLATES_KV: PASS.
+- Deployment Production sebelumnya: SUCCESS.
+- Cloudflare Worker Version ID sebelumnya: 98f3e152-1db8-4c32-96c8-9b59d50a8803.
+- Deployment ulang setelah penambahan keep_vars: MENUNGGU dijalankan secara manual.
