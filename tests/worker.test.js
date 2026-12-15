@@ -18,12 +18,24 @@ const header = [
   'NOMOR SURAT', 'JENIS PHD', 'JUDUL PRODUK HUKUM'
 ];
 
-function request(path, payload, method = 'POST') {
+function request(path, payload, method = 'POST', extraHeaders = {}) {
+  const headers = new Headers({ 'content-type': 'application/json', origin: 'https://public.example' });
+  for (const [key, value] of Object.entries(extraHeaders)) headers.set(key, value);
   return new Request(`https://public.example${path}`, {
-    method,
-    headers: { 'content-type': 'application/json', origin: 'https://public.example' },
+    method, headers,
     body: method === 'POST' ? JSON.stringify(payload ?? {}) : undefined
   });
+}
+
+async function loginAsAdmin(env) {
+  const response = await worker.fetch(request('/api/admin/login', { password: '2468' }), env);
+  const result = await response.json();
+  assert.equal(response.status, 200, result.message);
+  const setCookie = response.headers.get('set-cookie') || '';
+  assert.match(setCookie, /HttpOnly/u);
+  assert.match(setCookie, /Secure/u);
+  assert.match(setCookie, /SameSite=Strict/u);
+  return setCookie.split(';')[0];
 }
 
 async function makeGoogleEnv(options = {}) {
@@ -39,6 +51,8 @@ async function makeGoogleEnv(options = {}) {
     GOOGLE_SERVICE_ACCOUNT_EMAIL: 'public-html-test@sample-project.iam.gserviceaccount.com',
     GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY: pem,
     SESSION_SIGNING_SECRET: secret,
+    ADMIN_PASSWORD: '2468',
+    ADMIN_LOGIN_LIMITER: options.loginLimiter || { limit: async () => ({ success: true }) },
     ALLOW_DATA_REGISTER_READ: 'true',
     ALLOW_TITLE_WRITE: options.allowTitleWrite ? 'true' : 'false',
     ASSETS: { fetch: async () => new Response(template, { status: 200 }) },
@@ -85,10 +99,84 @@ async function makeGoogleEnv(options = {}) {
 }
 
 
-test('konfigurasi menunjuk Spreadsheet produksi dan penulisan judul tetap terkunci', () => {
+test('konfigurasi menunjuk Spreadsheet produksi, membatasi login, dan tetap mengunci penulisan judul', () => {
   assert.equal(wranglerConfig.vars.ADMIN_PHD_SPREADSHEET_ID, '1yhrRFJBzsmn1P536pMIx1I243erXhealF0mpYijmmXo');
   assert.equal(wranglerConfig.vars.ALLOW_DATA_REGISTER_READ, 'true');
   assert.equal(wranglerConfig.vars.ALLOW_TITLE_WRITE, 'false');
+  assert.ok(wranglerConfig.assets.run_worker_first.includes('/pengaturan*'));
+  assert.equal(wranglerConfig.ratelimits[0].name, 'ADMIN_LOGIN_LIMITER');
+  assert.equal(wranglerConfig.ratelimits[0].simple.limit, 5);
+  assert.equal(wranglerConfig.ratelimits[0].simple.period, 60);
+});
+
+test('login administrator hanya memakai password dan membuat sesi 8 jam', async () => {
+  const { env } = await makeGoogleEnv();
+  const response = await worker.fetch(request('/api/admin/login', { password: '2468' }), env);
+  const result = await response.json();
+  assert.equal(response.status, 200);
+  assert.equal(result.authenticated, true);
+  const cookie = response.headers.get('set-cookie') || '';
+  assert.match(cookie, /^__Host-public_html_admin_session=/u);
+  assert.match(cookie, /Max-Age=28800/u);
+  assert.match(cookie, /HttpOnly/u);
+  assert.match(cookie, /Secure/u);
+  assert.match(cookie, /SameSite=Strict/u);
+});
+
+test('login menolak password yang salah dan tidak memerlukan username', async () => {
+  const { env } = await makeGoogleEnv();
+  const response = await worker.fetch(request('/api/admin/login', { password: '0000' }), env);
+  const result = await response.json();
+  assert.equal(response.status, 401);
+  assert.equal(result.success, false);
+  assert.match(result.message, /Password ADMIN tidak sesuai/u);
+});
+
+test('login gagal tertutup jika rate limiter belum tersedia', async () => {
+  const { env } = await makeGoogleEnv();
+  delete env.ADMIN_LOGIN_LIMITER;
+  const response = await worker.fetch(request('/api/admin/login', { password: '2468' }), env);
+  assert.equal(response.status, 503);
+});
+
+test('login membatasi percobaan password dan memeriksa same-origin', async () => {
+  const { env } = await makeGoogleEnv({ loginLimiter: { limit: async () => ({ success: false }) } });
+  const limited = await worker.fetch(request('/api/admin/login', { password: '2468' }), env);
+  assert.equal(limited.status, 429);
+  const crossOrigin = new Request('https://public.example/api/admin/login', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', origin: 'https://attacker.example' },
+    body: JSON.stringify({ password: '2468' })
+  });
+  const rejected = await worker.fetch(crossOrigin, env);
+  assert.equal(rejected.status, 403);
+});
+
+test('status sesi administrator dan logout bekerja melalui cookie HttpOnly', async () => {
+  const { env } = await makeGoogleEnv();
+  const unauthenticated = await worker.fetch(request('/api/admin/session', undefined, 'GET'), env);
+  assert.equal(unauthenticated.status, 401);
+  const cookie = await loginAsAdmin(env);
+  const authenticated = await worker.fetch(request('/api/admin/session', undefined, 'GET', { cookie }), env);
+  assert.equal(authenticated.status, 200);
+  assert.equal((await authenticated.json()).authenticated, true);
+  const logout = await worker.fetch(request('/api/admin/logout', {}, 'POST', { cookie }), env);
+  assert.equal(logout.status, 200);
+  assert.match(logout.headers.get('set-cookie') || '', /Max-Age=0/u);
+});
+
+test('route Pengaturan menyajikan halaman login tersendiri tanpa mengunci halaman cetak', async () => {
+  let requestedPath = '';
+  const response = await worker.fetch(new Request('https://public.example/pengaturan'), {
+    ASSETS: { fetch: async request => {
+      requestedPath = new URL(request.url).pathname;
+      return new Response('halaman pengaturan', { status: 200 });
+    } }
+  });
+  assert.equal(response.status, 200);
+  assert.equal(requestedPath, '/pengaturan/index.html');
+  assert.equal(await response.text(), 'halaman pengaturan');
+  assert.equal(response.headers.get('cache-control'), 'no-store, private');
 });
 
 test('pemetaan jenis PHD sesuai redaksi yang disepakati', () => {
@@ -177,13 +265,27 @@ test('lookup mengambil register langsung dari Google Sheets dan tidak mengirim f
   assert.equal(readRanges.some(path => path.includes("'PERMOHONAN KOREKSI'!A2:O")), false);
 });
 
-test('simpan judul hanya memperbarui satu sel kolom G', async () => {
+
+test('penyimpanan judul ditolak jika tidak ada sesi administrator', async () => {
   const { env, calls } = await makeGoogleEnv({ allowTitleWrite: true });
+  const lookupResponse = await worker.fetch(request('/api/register/lookup', { register: '245' }), env);
+  const lookup = await lookupResponse.json();
+  const response = await worker.fetch(request('/api/register/title', {
+    register: '245', title: 'Judul tanpa autentikasi', snapshotToken: lookup.snapshotToken
+  }), env);
+  assert.equal(response.status, 401);
+  assert.match((await response.json()).message, /hanya dapat dilakukan administrator/u);
+  assert.equal(calls.filter(call => call.method === 'PUT').length, 0);
+});
+
+test('simpan judul hanya memperbarui satu sel kolom G setelah login administrator', async () => {
+  const { env, calls } = await makeGoogleEnv({ allowTitleWrite: true });
+  const cookie = await loginAsAdmin(env);
   const lookupResponse = await worker.fetch(request('/api/register/lookup', { register: '245' }), env);
   const lookup = await lookupResponse.json();
   const saveResponse = await worker.fetch(request('/api/register/title', {
     register: '245', title: 'Judul terbaru hasil pengujian', snapshotToken: lookup.snapshotToken
-  }), env);
+  }, 'POST', { cookie }), env);
   const saved = await saveResponse.json();
   assert.equal(saveResponse.status, 200);
   assert.equal(saved.record.tentang, 'Judul terbaru hasil pengujian');
@@ -197,6 +299,7 @@ test('simpan judul hanya memperbarui satu sel kolom G', async () => {
 
 test('simpan judul dibatalkan jika judul pada Spreadsheet sudah berubah', async () => {
   const { env, calls } = await makeGoogleEnv({ allowTitleWrite: true });
+  const cookie = await loginAsAdmin(env);
   const originalFetch = env.OUTBOUND_FETCH;
   let registerRangeReads = 0;
   env.OUTBOUND_FETCH = async (url, init = {}) => {
@@ -215,33 +318,35 @@ test('simpan judul dibatalkan jika judul pada Spreadsheet sudah berubah', async 
   const lookup = await lookupResponse.json();
   const response = await worker.fetch(request('/api/register/title', {
     register: '245', title: 'Judul baru', snapshotToken: lookup.snapshotToken
-  }), env);
+  }, 'POST', { cookie }), env);
   const result = await response.json();
   assert.equal(response.status, 400);
   assert.match(result.message, /sudah berubah/u);
   assert.equal(calls.filter(call => call.method === 'PUT').length, 0);
 });
 
-test('penulisan judul tetap terkunci secara default', async () => {
+test('penulisan judul tetap terkunci secara default meskipun administrator sudah login', async () => {
   const { env } = await makeGoogleEnv();
+  const cookie = await loginAsAdmin(env);
   const lookupResponse = await worker.fetch(request('/api/register/lookup', { register: '245' }), env);
   const lookup = await lookupResponse.json();
   const response = await worker.fetch(request('/api/register/title', {
     register: '245', title: 'Judul baru', snapshotToken: lookup.snapshotToken
-  }), env);
+  }, 'POST', { cookie }), env);
   const result = await response.json();
   assert.equal(response.status, 400);
   assert.equal(result.success, false);
   assert.match(result.message, /masih dikunci/u);
 });
 
-test('pembuatan RTF hanya menerima judul yang tersimpan dalam sesi bertanda tangan', async () => {
-  const { env } = await makeGoogleEnv();
+test('pembuatan RTF tetap publik dan menerima judul sementara tanpa menyimpan ke Spreadsheet', async () => {
+  const { env, calls } = await makeGoogleEnv();
   const lookupResponse = await worker.fetch(request('/api/register/lookup', { register: '245' }), env);
   const lookup = await lookupResponse.json();
+  const temporaryTitle = 'Judul Sementara untuk Dicetak';
   const response = await worker.fetch(request('/api/document/rtf', {
     snapshotToken: lookup.snapshotToken,
-    title: row[6],
+    title: temporaryTitle,
     tujuan_pimpinan: 'Kepala Dinas Pendidikan',
     tanggal_bag_hukum: '15 Desember 2026',
     nomor_surat_bag_hukum: '180/123/ND/KUM/2026'
@@ -250,5 +355,7 @@ test('pembuatan RTF hanya menerima judul yang tersimpan dalam sesi bertanda tang
   assert.match(response.headers.get('content-type'), /application\/rtf/u);
   const rendered = await response.text();
   assert.match(rendered, /Keputusan Bupati Kabupaten Hulu Sungai Tengah/u);
+  assert.ok(rendered.includes('Judul Sementara Untuk Dicetak'));
   assert.equal(__test.hasBalancedRtfGroups(rendered), true);
+  assert.equal(calls.filter(call => call.method === 'PUT').length, 0);
 });
