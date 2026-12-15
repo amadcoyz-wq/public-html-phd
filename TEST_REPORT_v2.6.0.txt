@@ -1,0 +1,36 @@
+PUBLIC HTML PHD — TEST REPORT v2.6.0
+Tanggal: 15 Desember 2026
+Branch: main
+
+FITUR
+- Integrasi penyimpanan versi template melalui binding R2 bernama TEMPLATES.
+- Bucket yang direncanakan: public-html-phd-templates.
+- Validasi RTF sebelum penyimpanan.
+- Upload kandidat tidak mengubah template aktif.
+- Aktivasi kandidat dilakukan secara eksplisit oleh administrator.
+- Riwayat menyimpan versi aktif, kandidat, dan versi yang pernah diaktifkan.
+- Pemulihan versi sebelumnya dan unduh backup template aktif.
+- Pencetakan memakai template aktif dari R2 bila binding tersedia.
+- Fallback ke Cloudflare Static Assets jika binding R2 belum tersedia atau manifest belum dibuat.
+- Akses seluruh endpoint pengelolaan template dilindungi sesi administrator dan pemeriksaan same-origin.
+- Maksimum ukuran file RTF 10 MB.
+- Placeholder wajib, struktur RTF, dan hasil placeholder Arial 12 pt tetap dipertahankan.
+
+PENGUJIAN OTOMATIS
+- Riwayat template membutuhkan autentikasi.
+- Upload kandidat menyimpan baseline template bawaan dan kandidat.
+- Kandidat tidak otomatis diaktifkan.
+- File tidak valid tidak disimpan.
+- Aktivasi mengubah template yang dipakai pencetakan.
+- Pemulihan mengembalikan template sebelumnya.
+- Upload ditolak apabila binding R2 belum dikonfigurasi.
+- Tidak ada penulisan ke Google Spreadsheet selama pengelolaan template.
+
+KONFIGURASI DEPLOYMENT
+- Kode mendukung binding R2 bernama TEMPLATES.
+- Binding belum dimasukkan ke wrangler.jsonc agar deployment tidak gagal sebelum bucket dibuat.
+- Buat bucket privat public-html-phd-templates lalu tambahkan binding TEMPLATES ke wrangler.jsonc.
+- Sebelum binding aktif, template bawaan tetap digunakan dan fitur upload/aktivasi belum tersedia.
+
+HASIL PASS/FAIL FINAL
+- Akan diisi berdasarkan hasil GitHub Actions setelah commit.
