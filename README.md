@@ -178,8 +178,8 @@ Satu placeholder `#JENIS_PHD` digunakan pada template.
 
 ## Belum termasuk
 
-- Modul pengelolaan template RTF (unggah, validasi, aktivasi, arsip, dan pemulihan) melalui dashboard.
-- Penyimpanan template dinamis di R2.
+- 
+- 
 - Penyimpanan referensi SKPD dinamis di D1.
 - Tombol Cetak pada halaman publik ADMIN PHD.
 - Integrasi PH-SKPD-Auto pada formulir Permohonan SK Baru ADMIN PHD.
@@ -188,18 +188,18 @@ Satu placeholder `#JENIS_PHD` digunakan pada template.
 Target Worker: `https://public-html-phd.amadcoyz.workers.dev`. Source code berada pada repository `amadcoyz-wq/public-html-phd` branch `main`. Setelah perubahan masuk ke `main`, pastikan build/deployment terbaru berstatus sukses di Cloudflare Workers. Sebelum login administrator digunakan, Secret `ADMIN_PASSWORD` pada Worker Public HTML harus sudah dipasang sama persis dengan Secret pada Worker `portal-umum-phd`.
 
 
-## Pengelolaan Template RTF v2.6.0
+## Pengelolaan Template RTF v2.6.1
 
-Dashboard administrator mendukung alur template berbasis Cloudflare R2:
+Dashboard administrator mendukung alur template berbasis Cloudflare Workers KV:
 - Template kandidat divalidasi sebelum disimpan.
 - Upload menyimpan file sebagai kandidat dan tidak langsung mengganti template aktif.
 - Aktivasi dilakukan melalui tindakan administrator yang terpisah.
 - Versi yang pernah aktif disimpan dalam riwayat dan dapat dipulihkan.
 - Backup template aktif hanya dapat diunduh setelah autentikasi administrator.
-- Template bawaan dari Static Assets tetap digunakan sampai binding R2 tersedia.
+- Template bawaan dari Static Assets tetap digunakan sampai binding Workers KV tersedia.
 - Batas ukuran template 10 MB; placeholder wajib, struktur RTF, dan format hasil Arial 12 pt tetap diperiksa.
-- Binding yang diharapkan: `TEMPLATES`; nama bucket yang direncanakan: `public-html-phd-templates`.
-- Bucket tidak boleh diaktifkan sebagai public bucket; akses dilakukan melalui Worker yang memerlukan sesi administrator.
+- Binding yang diharapkan: `TEMPLATES`; nama namespace yang direncanakan: `public-html-phd-templates`.
+- Bucket tidak boleh diaktifkan sebagai public namespace; akses dilakukan melalui Worker yang memerlukan sesi administrator.
 
-**Catatan deployment:** buat bucket R2 `public-html-phd-templates`, kemudian tambahkan binding `TEMPLATES` pada `wrangler.jsonc` sebelum fitur penyimpanan versi diaktifkan pada Production.
+**Catatan deployment:** buat namespace KV `ADMIN_PHD_TEMPLATES`, kemudian tambahkan binding `TEMPLATES_KV` pada `wrangler.jsonc` sebelum fitur penyimpanan versi diaktifkan pada Production.
 
