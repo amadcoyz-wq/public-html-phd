@@ -1,4 +1,4 @@
-# Kontrak integrasi ADMIN PHD — v2.4.0
+# Kontrak integrasi ADMIN PHD — v2.4.1
 
 ## Metode koneksi
 
@@ -7,7 +7,7 @@ Public HTML berkomunikasi langsung dengan Google Sheets API menggunakan Google C
 ## Autentikasi halaman Pengaturan
 
 - Halaman Cetak Nota Dinas tetap dapat digunakan tanpa login.
-- Halaman Pengaturan berada pada `/pengaturan/` dan memakai login terpisah.
+- Halaman Pengaturan berada pada `/pengaturan/` dan memakai login terpisah. Halaman ini disajikan langsung oleh Cloudflare Static Assets; Worker-first hanya diterapkan pada `/api/*` untuk menghindari redirect loop pada folder index.
 - Login hanya meminta password; tidak ada username.
 - Secret Cloudflare `ADMIN_PASSWORD` pada Worker `public-html-phd` harus sama persis dengan Secret `ADMIN_PASSWORD` pada Worker `portal-umum-phd`.
 - Password tidak ditanam pada HTML, JavaScript, `wrangler.jsonc`, atau repository.
