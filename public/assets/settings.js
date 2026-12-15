@@ -107,11 +107,11 @@
       : 'Sesi administrator aktif. Penyimpanan permanen judul masih dikunci pada konfigurasi Worker.';
     showMessage('session-message', writeMessage, true);
     if (data.system.templateStorageConfigured) {
-      showMessage('template-storage-status', 'Cloudflare R2 terhubung. Upload, riwayat, aktivasi, pemulihan, dan backup versi tersedia.', true);
+      showMessage('template-storage-status', 'Cloudflare Workers KV terhubung. Upload, riwayat, aktivasi, pemulihan, dan backup versi tersedia.', true);
       $('template-storage-notice').innerHTML = '<strong>Penyimpanan versi aktif</strong><p>Template kandidat disimpan tanpa langsung mengubah template produksi. Aktivasi dan pemulihan dilakukan secara manual oleh administrator.</p>';
     } else {
-      showMessage('template-storage-status', 'Cloudflare R2 belum terhubung. Template aktif masih dibaca dari Cloudflare Static Assets.', false);
-      $('template-storage-notice').innerHTML = '<strong>Cloudflare R2 belum dikonfigurasi</strong><p>Buat bucket privat bernama public-html-phd-templates, lalu tambahkan binding R2 bernama TEMPLATES pada konfigurasi Worker. Sampai binding tersedia, template bawaan tetap digunakan dan tidak ada perubahan pada dokumen produksi.</p>';
+      showMessage('template-storage-status', 'Cloudflare Workers KV belum terhubung. Template aktif masih dibaca dari Cloudflare Static Assets.', false);
+      $('template-storage-notice').innerHTML = '<strong>Cloudflare Workers KV belum dikonfigurasi</strong><p>Buat namespace KV bernama ADMIN_PHD_TEMPLATES, lalu tambahkan binding KV bernama TEMPLATES_KV pada konfigurasi Worker. Sampai binding tersedia, template bawaan tetap digunakan dan tidak ada perubahan pada dokumen produksi.</p>';
     }
   }
 
@@ -329,7 +329,7 @@
         $('upload-template-button').disabled = !dashboardData?.system?.templateStorageConfigured;
         showMessage('template-upload-result', dashboardData?.system?.templateStorageConfigured
           ? 'File lolos validasi. Simpan sebagai kandidat jika ingin menambahkannya ke riwayat.'
-          : 'File lolos validasi, tetapi penyimpanan belum tersedia karena binding Cloudflare R2 belum dikonfigurasi.', false);
+          : 'File lolos validasi, tetapi penyimpanan belum tersedia karena binding Cloudflare Workers KV belum dikonfigurasi.', false);
       }
     } catch (error) {
       showMessage('template-validation-result', error.message || 'File tidak dapat divalidasi.');
@@ -367,7 +367,7 @@
       showMessage('template-upload-result', error.message || 'Template tidak dapat disimpan.');
     } finally {
       button.disabled = false;
-      button.textContent = 'Simpan sebagai Kandidat di R2';
+      button.textContent = 'Simpan sebagai Kandidat di KV';
     }
   });
 
