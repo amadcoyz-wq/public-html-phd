@@ -5,6 +5,9 @@ const REQUIRED_PLACEHOLDERS = [
 const MAX_TEMPLATE_BYTES = 10_000_000;
 const MAX_FIELD_LENGTH = 10_000;
 const TOKEN_TTL_SECONDS = 20 * 60;
+const ADMIN_SESSION_COOKIE = '__Host-public_html_admin_session';
+const ADMIN_SESSION_SECONDS = 8 * 60 * 60;
+const ADMIN_PIN_PATTERN = /^\\d{4}$/;
 const MONTHS = ['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'];
 const EXPECTED_PERMOHONAN_HEADER = [
   'NOMOR REGISTER', 'TANGGAL INPUT', 'ASAL DINAS', 'TANGGAL SURAT',
@@ -13,16 +16,15 @@ const EXPECTED_PERMOHONAN_HEADER = [
 const REQUIRED_SPREADSHEET_TABS = ['PERMOHONAN KOREKSI', 'SK SELESAI', 'BOOKING TANGGAL'];
 let googleAccessTokenCache = new Map();
 
-function json(data, status = 200) {
-  return new Response(JSON.stringify(data), {
-    status,
-    headers: {
-      'content-type': 'application/json; charset=utf-8',
-      'cache-control': 'no-store, no-cache, must-revalidate, max-age=0',
-      'x-content-type-options': 'nosniff',
-      'referrer-policy': 'same-origin'
-    }
+function json(data, status = 200, extraHeaders = {}) {
+  const headers = new Headers({
+    'content-type': 'application/json; charset=utf-8',
+    'cache-control': 'no-store, no-cache, must-revalidate, max-age=0',
+    'x-content-type-options': 'nosniff',
+    'referrer-policy': 'same-origin'
   });
+  for (const [key, value] of Object.entries(extraHeaders)) headers.set(key, value);
+  return new Response(JSON.stringify(data), { status, headers });
 }
 
 function cleanString(value) {
@@ -236,6 +238,160 @@ function base64UrlDecode(value) {
   const binary = atob(padded);
   return Uint8Array.from(binary, c => c.charCodeAt(0));
 }
+
+function getCookie(request, name) {
+  const header = request.headers.get('cookie') || '';
+  const prefix = name + '=';
+  for (const part of header.split(';')) {
+    const item = part.trim();
+    if (item.startsWith(prefix)) return item.slice(prefix.length);
+  }
+  return '';
+}
+
+function verifySameOriginPost(request) {
+  const origin = request.headers.get('origin');
+  if (!origin) return false;
+  try {
+    return new URL(origin).origin === new URL(request.url).origin;
+  } catch {
+    return false;
+  }
+}
+
+async function adminSessionSigningKey(passwordSecret) {
+  const material = new TextEncoder().encode(passwordSecret + '\\u0000PUBLIC_HTML_ADMIN_SESSION_V1');
+  return crypto.subtle.importKey(
+    'raw', material, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign', 'verify']
+  );
+}
+
+async function createAdminSessionToken(passwordSecret) {
+  const now = Math.floor(Date.now() / 1000);
+  const nonce = new Uint8Array(16);
+  crypto.getRandomValues(nonce);
+  const payload = {
+    sub: 'public-html-admin',
+    iat: now,
+    exp: now + ADMIN_SESSION_SECONDS,
+    nonce: base64UrlEncode(nonce)
+  };
+  const body = base64UrlEncode(new TextEncoder().encode(JSON.stringify(payload)));
+  const key = await adminSessionSigningKey(passwordSecret);
+  const signature = new Uint8Array(await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(body)));
+  return body + '.' + base64UrlEncode(signature);
+}
+
+async function verifyAdminSession(request, env) {
+  const passwordSecret = String(env.ADMIN_PASSWORD || '');
+  if (!ADMIN_PIN_PATTERN.test(passwordSecret)) return false;
+  const token = getCookie(request, ADMIN_SESSION_COOKIE);
+  if (!token) return false;
+  const parts = token.split('.');
+  if (parts.length !== 2) return false;
+  try {
+    const payload = JSON.parse(new TextDecoder().decode(base64UrlDecode(parts[0])));
+    const now = Math.floor(Date.now() / 1000);
+    if (payload.sub !== 'public-html-admin' || !Number.isFinite(payload.exp) || !Number.isFinite(payload.iat)) return false;
+    if (payload.exp <= now || payload.iat > now + 60) return false;
+    if (payload.exp - payload.iat > ADMIN_SESSION_SECONDS + 5) return false;
+    if (typeof payload.nonce !== 'string' || !payload.nonce) return false;
+    const key = await adminSessionSigningKey(passwordSecret);
+    return await crypto.subtle.verify(
+      'HMAC',
+      key,
+      base64UrlDecode(parts[1]),
+      new TextEncoder().encode(parts[0])
+    );
+  } catch {
+    return false;
+  }
+}
+
+async function passwordMatches(candidate, configured) {
+  const encoder = new TextEncoder();
+  const [candidateHash, configuredHash] = await Promise.all([
+    crypto.subtle.digest('SHA-256', encoder.encode(candidate)),
+    crypto.subtle.digest('SHA-256', encoder.encode(configured))
+  ]);
+  const a = new Uint8Array(candidateHash);
+  const b = new Uint8Array(configuredHash);
+  let difference = 0;
+  for (let i = 0; i < a.length; i++) difference |= a[i] ^ b[i];
+  return difference === 0;
+}
+
+async function handleAdminAuthRequest(request, env, url) {
+  if (url.pathname === '/api/admin/session' && request.method === 'GET') {
+    const authenticated = await verifyAdminSession(request, env);
+    return authenticated
+      ? json({ success: true, authenticated: true })
+      : json({ success: false, authenticated: false, message: 'Sesi administrator tidak aktif. Masuk melalui halaman Pengaturan.' }, 401);
+  }
+
+  if (url.pathname === '/api/admin/login' && request.method === 'POST') {
+    if (!verifySameOriginPost(request)) return json({ success: false, message: 'Permintaan login tidak diizinkan.' }, 403);
+
+    if (!env.ADMIN_LOGIN_LIMITER || typeof env.ADMIN_LOGIN_LIMITER.limit !== 'function') {
+      return json({ success: false, message: 'Perlindungan percobaan password belum aktif. Periksa binding ADMIN_LOGIN_LIMITER di Cloudflare.' }, 503);
+    }
+
+    const clientIp = request.headers.get('CF-Connecting-IP') || 'unknown-ip';
+    const userAgent = request.headers.get('User-Agent') || 'unknown-agent';
+    const rateKeyBytes = await crypto.subtle.digest(
+      'SHA-256',
+      new TextEncoder().encode(clientIp + '\\u0000' + userAgent)
+    );
+    const rateKey = Array.from(new Uint8Array(rateKeyBytes), byte => byte.toString(16).padStart(2, '0')).join('');
+    let rateResult;
+    try {
+      rateResult = await env.ADMIN_LOGIN_LIMITER.limit({ key: rateKey });
+    } catch {
+      return json({ success: false, message: 'Layanan pembatasan percobaan password sedang tidak tersedia. Coba kembali nanti.' }, 503);
+    }
+    if (!rateResult || rateResult.success !== true) {
+      return json({ success: false, message: 'Terlalu banyak percobaan password. Silakan tunggu sekitar 1 menit sebelum mencoba kembali.' }, 429, { 'Retry-After': '60' });
+    }
+
+    const configuredPassword = String(env.ADMIN_PASSWORD || '');
+    if (!ADMIN_PIN_PATTERN.test(configuredPassword)) {
+      return json({ success: false, message: 'Password ADMIN belum dikonfigurasi dengan benar. Atur Secret ADMIN_PASSWORD sama dengan password ADMIN pada portal-umum-phd.' }, 503);
+    }
+
+    let payload;
+    try {
+      const length = Number(request.headers.get('content-length') || 0);
+      if (length > 4096) return json({ success: false, message: 'Permintaan login terlalu besar.' }, 413);
+      payload = await request.json();
+    } catch {
+      return json({ success: false, message: 'Format permintaan password tidak valid.' }, 400);
+    }
+
+    const password = String(payload && payload.password || '').trim();
+    const valid = ADMIN_PIN_PATTERN.test(password) && await passwordMatches(password, configuredPassword);
+    if (!valid) {
+      await new Promise(resolve => setTimeout(resolve, 350));
+      return json({ success: false, message: 'Password ADMIN tidak sesuai. Silakan coba kembali.' }, 401);
+    }
+
+    const token = await createAdminSessionToken(configuredPassword);
+    const cookie = `${ADMIN_SESSION_COOKIE}=${token}; Max-Age=${ADMIN_SESSION_SECONDS}; Path=/; HttpOnly; Secure; SameSite=Strict`;
+    return json(
+      { success: true, authenticated: true, message: 'Autentikasi Pengaturan berhasil.' },
+      200,
+      { 'Set-Cookie': cookie }
+    );
+  }
+
+  if (url.pathname === '/api/admin/logout' && request.method === 'POST') {
+    if (!verifySameOriginPost(request)) return json({ success: false, message: 'Permintaan logout tidak diizinkan.' }, 403);
+    const cookie = `${ADMIN_SESSION_COOKIE}=; Max-Age=0; Path=/; HttpOnly; Secure; SameSite=Strict`;
+    return json({ success: true, message: 'Anda telah keluar dari Pengaturan.' }, 200, { 'Set-Cookie': cookie });
+  }
+
+  return json({ success: false, message: 'Endpoint autentikasi administrator tidak ditemukan.' }, 404);
+}
+
 async function deriveTokenKey(secret) {
   if (!secret) throw new Error('SESSION_SIGNING_SECRET belum dipasang pada Cloudflare Worker.');
   const material = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(secret));
@@ -477,12 +633,13 @@ async function apiHandler(request, env, url) {
     return json({
       success: true,
       app: 'Public HTML Nota Dinas',
-      version: '2.3.1',
+      version: '2.4.0',
       googleSheetsConfigured: googleConfigured,
       readEnabled: String(env.ALLOW_DATA_REGISTER_READ || '').toLowerCase() === 'true',
       titleWriteEnabled: String(env.ALLOW_TITLE_WRITE || '').toLowerCase() === 'true'
     });
   }
+  if (path.startsWith('/api/admin/')) return handleAdminAuthRequest(request, env, url);
   if (request.method !== 'POST') return json({ success: false, message: 'Metode tidak diizinkan.' }, 405);
   if (!verifySameOrigin(request)) return json({ success: false, message: 'Permintaan lintas situs ditolak.' }, 403);
 
@@ -514,6 +671,9 @@ async function apiHandler(request, env, url) {
     }
 
     if (path === '/api/register/title') {
+      if (!(await verifyAdminSession(request, env))) {
+        return json({ success: false, message: 'Penyimpanan judul hanya dapat dilakukan administrator. Buka halaman Pengaturan dan masuk terlebih dahulu.' }, 401);
+      }
       requireReadEnabled(env);
       if (String(env.ALLOW_TITLE_WRITE || '').toLowerCase() !== 'true') {
         throw new Error('Penyimpanan judul masih dikunci. Aktifkan ALLOW_TITLE_WRITE setelah koneksi Google Sheets diuji dan Spreadsheet dibagikan kepada service account.');
@@ -548,10 +708,8 @@ async function apiHandler(request, env, url) {
     if (path === '/api/document/rtf') {
       const session = await verifyToken(body.snapshotToken, env.SESSION_SIGNING_SECRET);
       if (!session.record || !session.snapshot) throw new Error('Data register tidak tersedia. Muat ulang Nomor Register.');
-      const title = cleanString(body.title);
-      if (title !== String(session.record.tentang ?? '') || title !== String(session.snapshot.judulProdukHukum ?? '')) {
-        throw new Error('Judul telah diubah tetapi belum berhasil disimpan ke ADMIN PHD. Simpan perubahan judul terlebih dahulu.');
-      }
+      const title = cleanString(body.title || session.record.tentang);
+      if (!title || title.length > 2000) throw new Error('Judul Produk Hukum wajib diisi dan maksimal 2.000 karakter.');
       const tujuan = cleanString(body.tujuan_pimpinan);
       const tanggalBag = cleanString(body.tanggal_bag_hukum);
       const nomorBag = cleanString(body.nomor_surat_bag_hukum);
@@ -564,7 +722,7 @@ async function apiHandler(request, env, url) {
       const rendered = renderRtf(template, {
         jenis_phd: session.record.jenis_phd,
         tujuan_pimpinan: tujuan,
-        tentang: session.record.tentang,
+        tentang: title,
         tanggal_bag_hukum: tanggalBag,
         nomor_surat_bag_hukum: nomorBag,
         tanggal_surat_masuk: session.record.tanggal_surat_masuk,
@@ -593,6 +751,16 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     if (url.pathname.startsWith('/api/')) return apiHandler(request, env, url);
+    if (['/pengaturan', '/pengaturan/', '/pengaturan/index.html'].includes(url.pathname)) {
+      if (request.method !== 'GET' && request.method !== 'HEAD') return json({ success: false, message: 'Metode tidak diizinkan.' }, 405);
+      if (!env.ASSETS) return new Response('Binding ASSETS belum dikonfigurasi.', { status: 500 });
+      const settingsUrl = new URL('/pengaturan/index.html', url);
+      const response = await env.ASSETS.fetch(new Request(settingsUrl, request));
+      const headers = new Headers(response.headers);
+      headers.set('cache-control', 'no-store, private');
+      headers.set('x-content-type-options', 'nosniff');
+      return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
+    }
     if (request.method !== 'GET' && request.method !== 'HEAD') return json({ success: false, message: 'Metode tidak diizinkan.' }, 405);
     if (!env.ASSETS) return new Response('Binding ASSETS belum dikonfigurasi.', { status: 500 });
     return env.ASSETS.fetch(request);
@@ -602,5 +770,7 @@ export default {
 export const __test = {
   toDocumentText, parseDateToIso, toIndonesianDate, mapRow, mapLeader,
   inspectRtf, renderRtf, escapeRtf, hasBalancedRtfGroups, signToken, verifyToken,
+  createAdminSessionToken, verifyAdminSession, passwordMatches, handleAdminAuthRequest,
+  ADMIN_SESSION_COOKIE,
   getGoogleAccessToken, googleSheetsRequest, pingGoogleSheets, readPermohonanRows, saveTitleToColumnG
 };
