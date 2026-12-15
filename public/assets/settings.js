@@ -20,6 +20,19 @@
     if (authenticated) password.value = '';
   }
 
+  async function updateAdminStatus() {
+    try {
+      const response = await fetch('/api/health', { credentials: 'same-origin', cache: 'no-store' });
+      const health = response.ok ? await response.json() : {};
+      const message = health.titleWriteEnabled
+        ? 'Sesi administrator aktif. Penyimpanan judul permanen tersedia pada halaman Cetak.'
+        : 'Sesi administrator aktif. Penyimpanan permanen judul masih dikunci pada konfigurasi Worker.';
+      showMessage('session-message', message, true);
+    } catch {
+      showMessage('session-message', 'Sesi administrator aktif, tetapi status fitur simpan belum dapat diperiksa.');
+    }
+  }
+
   async function checkSession() {
     try {
       const response = await fetch('/api/admin/session', {
@@ -27,7 +40,9 @@
         headers: { accept: 'application/json' }
       });
       const result = await response.json();
-      showAuthenticated(response.ok && result.authenticated === true);
+      const authenticated = response.ok && result.authenticated === true;
+      showAuthenticated(authenticated);
+      if (authenticated) await updateAdminStatus();
     } catch {
       showAuthenticated(false);
     }
@@ -48,7 +63,7 @@
       const result = await response.json();
       if (!response.ok || !result.success) throw new Error(result.message || 'Login gagal.');
       showAuthenticated(true);
-      showMessage('session-message', 'Password benar. Akses administrator Public HTML telah aktif.', true);
+      await updateAdminStatus();
     } catch (error) {
       showMessage('login-message', error.message || 'Login gagal. Periksa password dan coba kembali.');
       password.focus();
