@@ -33,6 +33,13 @@ function normalize(value) {
   return cleanString(value).replace(/\s+/gu, ' ').toLocaleLowerCase('id-ID');
 }
 
+function toTitleCase(value) {
+  const text = cleanString(value).replace(/\\s+/gu, ' ').toLocaleLowerCase('id-ID');
+  const titled = text.replace(/(^|[\\s([{/-])([\\p{L}\\p{N}])/gu, (_, separator, character) => `${separator}${character.toLocaleUpperCase('id-ID')}`);
+  // Preserve common Indonesian government abbreviations used in legal-product titles.
+  return titled.replace(/\\b(APBD|APBN|ASN|BLUD|BUMD|BUMN|DPRD|KORPRI|NIP|NIK|NPWP|OPD|PHD|PNS|PPPK|POLRI|RSUD|SKPD|SOP|SPJ|SPM|TNI|TPP|UUD)\\b/giu, match => match.toLocaleUpperCase('id-ID'));
+}
+
 function toDocumentText(jenis) {
   const value = normalize(jenis);
   if (/^(?:surat\s+)?(?:keputusan|sk)\s+(?:sekretaris\s+daerah|sekda)$/u.test(value)) {
@@ -203,7 +210,7 @@ function renderRtf(rtf, data) {
   const replacements = {
     '#TUJUAN_PIMPINAN': String(data.tujuan_pimpinan),
     '#JENIS_PHD': toDocumentText(data.jenis_phd),
-    '#TENTANG': String(data.tentang),
+    '#TENTANG': toTitleCase(data.tentang),
     '#Tanggal_Bag_Hukum': String(data.tanggal_bag_hukum),
     '#No_Surat_Bag_Hukum': String(data.nomor_surat_bag_hukum),
     '#Tanggal_Surat_Masuk': String(data.tanggal_surat_masuk),
