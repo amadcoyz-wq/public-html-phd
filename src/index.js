@@ -630,6 +630,275 @@ function requireReadEnabled(env) {
 }
 
 
+
+const TEMPLATE_MANIFEST_KEY = 'templates/manifest.json';
+const TEMPLATE_VERSION_PREFIX = 'templates/versions/';
+
+function hasTemplateStorage(env) {
+  return Boolean(env.TEMPLATES && typeof env.TEMPLATES.get === 'function' && typeof env.TEMPLATES.put === 'function');
+}
+
+function createTemplateVersionId() {
+  const bytes = new Uint8Array(8);
+  crypto.getRandomValues(bytes);
+  const suffix = [...bytes].map(value => value.toString(16).padStart(2, '0')).join('');
+  return `v${Date.now().toString(36)}-${suffix}`;
+}
+
+function safeTemplateFilename(value) {
+  let filename = cleanString(value);
+  try { filename = decodeURIComponent(filename); } catch {}
+  filename = filename.split(/[\\/]/u).pop() || 'template.rtf';
+  filename = filename.replace(/[^A-Za-z0-9._-]/gu, '_').slice(0, 120);
+  if (!filename.toLowerCase().endsWith('.rtf')) filename += '.rtf';
+  return filename;
+}
+
+async function getStaticTemplate(env, url) {
+  if (!env.ASSETS || typeof env.ASSETS.fetch !== 'function') {
+    throw new Error('Template bawaan tidak tersedia pada Cloudflare Static Assets.');
+  }
+  const assetUrl = new URL('/templates/NOTA_DINAS.rtf', url);
+  const response = await env.ASSETS.fetch(new Request(assetUrl));
+  if (!response.ok) throw new Error('Template Nota Dinas RTF tidak ditemukan pada paket Worker.');
+  const content = await response.text();
+  const inspection = inspectRtf(content);
+  if (!inspection.valid) throw new Error('Template bawaan tidak lolos validasi: ' + inspection.errors.join(' '));
+  return content;
+}
+
+async function getTemplateManifest(env) {
+  if (!hasTemplateStorage(env)) return null;
+  const object = await env.TEMPLATES.get(TEMPLATE_MANIFEST_KEY);
+  if (!object) return null;
+  let manifest;
+  try { manifest = JSON.parse(await object.text()); }
+  catch { throw new Error('Manifest riwayat template pada R2 tidak dapat dibaca. Jangan mengunggah template baru sebelum manifest diperiksa.'); }
+  if (manifest.schemaVersion !== 1 || !Array.isArray(manifest.versions) ||
+      (manifest.activeId !== null && typeof manifest.activeId !== 'string')) {
+    throw new Error('Struktur manifest riwayat template pada R2 tidak valid.');
+  }
+  return manifest;
+}
+
+async function putTemplateManifest(env, manifest) {
+  await env.TEMPLATES.put(TEMPLATE_MANIFEST_KEY, JSON.stringify(manifest, null, 2), {
+    httpMetadata: { contentType: 'application/json; charset=utf-8' }
+  });
+}
+
+async function ensureTemplateManifest(env, url) {
+  let manifest = await getTemplateManifest(env);
+  if (manifest) return manifest;
+  const content = await getStaticTemplate(env, url);
+  const now = new Date().toISOString();
+  const id = createTemplateVersionId();
+  const key = TEMPLATE_VERSION_PREFIX + id + '.rtf';
+  await env.TEMPLATES.put(key, content, {
+    httpMetadata: { contentType: 'application/rtf' },
+    customMetadata: { filename: 'NOTA_DINAS.rtf', versionId: id, source: 'static-seed' }
+  });
+  manifest = {
+    schemaVersion: 1,
+    activeId: id,
+    createdAt: now,
+    updatedAt: now,
+    versions: [{
+      id,
+      key,
+      filename: 'NOTA_DINAS.rtf',
+      sizeBytes: new TextEncoder().encode(content).length,
+      createdAt: now,
+      activatedAt: now,
+      kind: 'initial',
+      sha256: ''
+    }]
+  };
+  await putTemplateManifest(env, manifest);
+  return manifest;
+}
+
+async function readTemplateVersion(env, version) {
+  if (!version || typeof version.key !== 'string' || !version.key.startsWith(TEMPLATE_VERSION_PREFIX)) {
+    throw new Error('Versi template tidak memiliki referensi penyimpanan yang valid.');
+  }
+  const object = await env.TEMPLATES.get(version.key);
+  if (!object) throw new Error('File versi template tidak ditemukan pada R2. Aktivasi dibatalkan.');
+  const content = await object.text();
+  const inspection = inspectRtf(content);
+  if (!inspection.valid) throw new Error('Versi template tersimpan tidak lolos validasi: ' + inspection.errors.join(' '));
+  return content;
+}
+
+async function getActiveTemplate(env, url) {
+  if (hasTemplateStorage(env)) {
+    const manifest = await getTemplateManifest(env);
+    if (manifest) {
+      const version = manifest.versions.find(item => item.id === manifest.activeId);
+      if (!version) throw new Error('Versi template aktif tidak tercatat pada manifest R2.');
+      return {
+        content: await readTemplateVersion(env, version),
+        filename: version.filename || 'NOTA_DINAS.rtf',
+        source: 'Cloudflare R2',
+        versionId: version.id
+      };
+    }
+  }
+  return {
+    content: await getStaticTemplate(env, url),
+    filename: 'NOTA_DINAS.rtf',
+    source: 'Cloudflare Static Assets',
+    versionId: 'builtin-static'
+  };
+}
+
+async function listTemplateVersions(env, url) {
+  if (!hasTemplateStorage(env)) {
+    const content = await getStaticTemplate(env, url);
+    return {
+      storageConfigured: false,
+      activeId: 'builtin-static',
+      versions: [{
+        id: 'builtin-static',
+        filename: 'NOTA_DINAS.rtf',
+        source: 'Cloudflare Static Assets',
+        sizeBytes: new TextEncoder().encode(content).length,
+        createdAt: null,
+        activatedAt: null,
+        kind: 'builtin',
+        status: 'Template bawaan',
+        isActive: true,
+        canRestore: false
+      }]
+    };
+  }
+  const manifest = await getTemplateManifest(env);
+  if (!manifest) {
+    const content = await getStaticTemplate(env, url);
+    return {
+      storageConfigured: true,
+      activeId: 'builtin-static',
+      versions: [{
+        id: 'builtin-static',
+        filename: 'NOTA_DINAS.rtf',
+        source: 'Cloudflare Static Assets',
+        sizeBytes: new TextEncoder().encode(content).length,
+        createdAt: null,
+        activatedAt: null,
+        kind: 'builtin',
+        status: 'Template bawaan · belum diarsipkan ke R2',
+        isActive: true,
+        canRestore: false
+      }]
+    };
+  }
+  return {
+    storageConfigured: true,
+    activeId: manifest.activeId,
+    versions: manifest.versions.map(item => {
+      const isActive = item.id === manifest.activeId;
+      return {
+        id: item.id,
+        filename: item.filename || 'NOTA_DINAS.rtf',
+        sizeBytes: Number(item.sizeBytes) || 0,
+        createdAt: item.createdAt || null,
+        activatedAt: item.activatedAt || null,
+        kind: item.kind || 'uploaded',
+        status: isActive ? 'Aktif' : item.activatedAt ? 'Versi sebelumnya' : 'Kandidat · belum aktif',
+        isActive,
+        canRestore: !isActive && Boolean(item.activatedAt)
+      };
+    })
+  };
+}
+
+async function uploadTemplateCandidate(env, url, request) {
+  if (!hasTemplateStorage(env)) {
+    return json({ success: false, message: 'Penyimpanan Cloudflare R2 belum terhubung. Bucket dan binding TEMPLATES perlu dikonfigurasi terlebih dahulu.' }, 503);
+  }
+  const declaredLength = Number(request.headers.get('content-length') || 0);
+  if (declaredLength > MAX_TEMPLATE_BYTES) {
+    return json({ success: false, message: 'Ukuran file melebihi batas 10 MB.' }, 413);
+  }
+  let content;
+  try { content = await request.text(); }
+  catch { return json({ success: false, message: 'Isi file RTF tidak dapat dibaca.' }, 400); }
+  const sizeBytes = new TextEncoder().encode(content).length;
+  if (!content || sizeBytes > MAX_TEMPLATE_BYTES) {
+    return json({ success: false, message: 'Pilih file RTF yang tidak kosong dan berukuran maksimal 10 MB.' }, 422);
+  }
+  const inspection = inspectRtf(content);
+  if (!inspection.valid) {
+    return json({ success: false, message: 'Template belum dapat disimpan: ' + inspection.errors.join(' ') , validation: inspection }, 422);
+  }
+  try {
+    const manifest = await ensureTemplateManifest(env, url);
+    const filename = safeTemplateFilename(request.headers.get('x-template-filename') || 'template.rtf');
+    const id = createTemplateVersionId();
+    const key = TEMPLATE_VERSION_PREFIX + id + '.rtf';
+    const now = new Date().toISOString();
+    await env.TEMPLATES.put(key, content, {
+      httpMetadata: { contentType: 'application/rtf' },
+      customMetadata: { filename, versionId: id, source: 'administrator-upload' }
+    });
+    const version = {
+      id, key, filename, sizeBytes, createdAt: now, activatedAt: null,
+      kind: 'uploaded', sha256: ''
+    };
+    manifest.versions.unshift(version);
+    manifest.updatedAt = now;
+    await putTemplateManifest(env, manifest);
+    return json({
+      success: true,
+      saved: true,
+      activated: false,
+      version: {
+        id, filename, sizeBytes, createdAt: now,
+        status: 'Kandidat · belum aktif'
+      },
+      message: 'Template berhasil disimpan sebagai kandidat di Cloudflare R2. Template produksi belum berubah; aktifkan versi ini setelah pemeriksaan.'
+    });
+  } catch (error) {
+    return json({ success: false, message: error instanceof Error ? error.message : 'Template tidak dapat disimpan ke R2.' }, 503);
+  }
+}
+
+async function activateTemplateVersion(env, body, restore = false) {
+  if (!hasTemplateStorage(env)) {
+    return json({ success: false, message: 'Penyimpanan Cloudflare R2 belum terhubung.' }, 503);
+  }
+  const id = cleanString(body.id);
+  if (!id || id.length > 100) return json({ success: false, message: 'ID versi template tidak valid.' }, 422);
+  try {
+    const manifest = await getTemplateManifest(env);
+    if (!manifest) return json({ success: false, message: 'Belum ada riwayat template pada R2.' }, 404);
+    const version = manifest.versions.find(item => item.id === id);
+    if (!version) return json({ success: false, message: 'Versi template tidak ditemukan.' }, 404);
+    if (restore && !version.activatedAt) {
+      return json({ success: false, message: 'Versi ini belum pernah diaktifkan sehingga tidak dapat dipulihkan sebagai versi sebelumnya.' }, 422);
+    }
+    if (!restore && version.id === manifest.activeId) {
+      return json({ success: true, changed: false, message: 'Versi template tersebut sudah aktif.' });
+    }
+    await readTemplateVersion(env, version);
+    manifest.activeId = version.id;
+    version.activatedAt = new Date().toISOString();
+    manifest.updatedAt = version.activatedAt;
+    await putTemplateManifest(env, manifest);
+    return json({
+      success: true,
+      changed: true,
+      activeId: version.id,
+      filename: version.filename,
+      message: restore
+        ? 'Template sebelumnya berhasil dipulihkan dan sekarang menjadi template aktif.'
+        : 'Template kandidat berhasil diaktifkan. Pencetakan berikutnya akan menggunakan versi ini.'
+    });
+  } catch (error) {
+    return json({ success: false, message: error instanceof Error ? error.message : 'Versi template tidak dapat diaktifkan.' }, 503);
+  }
+}
+
 async function getAdminDashboard(request, env, url) {
   const googleConfigured = Boolean(
     env.ADMIN_PHD_SPREADSHEET_ID && env.GOOGLE_SERVICE_ACCOUNT_EMAIL &&
@@ -640,40 +909,37 @@ async function getAdminDashboard(request, env, url) {
     filename: 'NOTA_DINAS.rtf',
     valid: false,
     sizeBytes: 0,
-    errors: ['Template RTF belum dapat dibaca dari Static Assets.'],
+    errors: ['Template RTF belum dapat dibaca dari penyimpanan aplikasi.'],
     counts: {}
   };
-  if (env.ASSETS && typeof env.ASSETS.fetch === 'function') {
-    const assetUrl = new URL('/templates/NOTA_DINAS.rtf', url);
-    const assetResponse = await env.ASSETS.fetch(new Request(assetUrl));
-    if (assetResponse.ok) {
-      const content = await assetResponse.text();
-      const inspection = inspectRtf(content);
-      template = {
-        available: true,
-        filename: 'NOTA_DINAS.rtf',
-        source: 'Cloudflare Static Assets',
-        valid: inspection.valid,
-        sizeBytes: new TextEncoder().encode(content).length,
-        counts: inspection.counts,
-        missingPlaceholders: inspection.missingPlaceholders,
-        unknownPlaceholders: inspection.unknownPlaceholders,
-        errors: inspection.errors,
-        replacementFormat: { font: 'Arial', fontSizePt: 12 }
-      };
-    } else {
-      template.errors = ['Template Nota Dinas RTF tidak ditemukan pada Static Assets.'];
-    }
+  try {
+    const active = await getActiveTemplate(env, url);
+    const inspection = inspectRtf(active.content);
+    template = {
+      available: true,
+      filename: active.filename,
+      source: active.source,
+      versionId: active.versionId,
+      valid: inspection.valid,
+      sizeBytes: new TextEncoder().encode(active.content).length,
+      counts: inspection.counts,
+      missingPlaceholders: inspection.missingPlaceholders,
+      unknownPlaceholders: inspection.unknownPlaceholders,
+      errors: inspection.errors,
+      replacementFormat: { font: 'Arial', fontSizePt: 12 }
+    };
+  } catch (error) {
+    template.errors = [error instanceof Error ? error.message : 'Template RTF tidak dapat dibaca.'];
   }
   return json({
     success: true,
-    version: '2.5.0',
+    version: '2.6.0',
     generatedAt: new Date().toISOString(),
     system: {
       googleSheetsConfigured: googleConfigured,
       readEnabled: String(env.ALLOW_DATA_REGISTER_READ || '').toLowerCase() === 'true',
       titleWriteEnabled: String(env.ALLOW_TITLE_WRITE || '').toLowerCase() === 'true',
-      templateStorageConfigured: Boolean(env.TEMPLATES && typeof env.TEMPLATES.put === 'function')
+      templateStorageConfigured: hasTemplateStorage(env)
     },
     template,
     mappings: {
@@ -692,7 +958,7 @@ async function getAdminDashboard(request, env, url) {
       ]
     },
     modules: {
-      template: { status: template.valid ? 'ready' : 'check', editable: false },
+      template: { status: template.valid ? 'ready' : 'check', editable: hasTemplateStorage(env) },
       skpd: { status: 'built-in', editable: false },
       positions: { status: 'built-in', editable: false }
     }
@@ -701,28 +967,65 @@ async function getAdminDashboard(request, env, url) {
 
 async function handleAdminManagementRequest(request, env, url) {
   const path = url.pathname;
-  const supported = new Set([
-    '/api/admin/dashboard',
-    '/api/admin/template/validate',
-    '/api/admin/skpd/preview'
+  const methods = new Map([
+    ['/api/admin/dashboard', 'GET'],
+    ['/api/admin/template/history', 'GET'],
+    ['/api/admin/template/backup', 'GET'],
+    ['/api/admin/template/validate', 'POST'],
+    ['/api/admin/template/upload', 'POST'],
+    ['/api/admin/template/activate', 'POST'],
+    ['/api/admin/template/restore', 'POST'],
+    ['/api/admin/skpd/preview', 'POST']
   ]);
-  if (!supported.has(path)) return json({ success: false, message: 'Endpoint administrator tidak ditemukan.' }, 404);
-
-  const expectedMethod = path === '/api/admin/dashboard' ? 'GET' : 'POST';
-  if (request.method !== expectedMethod) return json({ success: false, message: 'Metode tidak diizinkan.' }, 405);
+  if (!methods.has(path)) return json({ success: false, message: 'Endpoint administrator tidak ditemukan.' }, 404);
+  if (request.method !== methods.get(path)) return json({ success: false, message: 'Metode tidak diizinkan.' }, 405);
   if (!(await verifyAdminSession(request, env))) {
     return json({ success: false, authenticated: false, message: 'Sesi administrator tidak aktif. Masuk kembali melalui halaman Pengaturan.' }, 401);
   }
 
   if (path === '/api/admin/dashboard') {
+    return getAdminDashboard(request, env, url);
+  }
+
+  if (path === '/api/admin/template/history') {
     try {
-      return await getAdminDashboard(request, env, url);
-    } catch {
-      return json({ success: false, message: 'Data dashboard tidak dapat dimuat. Periksa aset aplikasi.' }, 503);
+      return json({ success: true, ...(await listTemplateVersions(env, url)) });
+    } catch (error) {
+      return json({ success: false, message: error instanceof Error ? error.message : 'Riwayat template tidak dapat dibaca.' }, 503);
+    }
+  }
+
+  if (path === '/api/admin/template/backup') {
+    try {
+      const active = await getActiveTemplate(env, url);
+      const filename = safeTemplateFilename(active.filename || 'NOTA_DINAS.rtf');
+      return new Response(active.content, {
+        status: 200,
+        headers: {
+          'content-type': 'application/rtf; charset=utf-8',
+          'content-disposition': `attachment; filename="${filename}"`,
+          'cache-control': 'no-store',
+          'x-content-type-options': 'nosniff',
+          'x-template-version-id': active.versionId || 'builtin-static'
+        }
+      });
+    } catch (error) {
+      return json({ success: false, message: error instanceof Error ? error.message : 'Backup template tidak dapat dibuat.' }, 503);
     }
   }
 
   if (!verifySameOriginPost(request)) return json({ success: false, message: 'Permintaan lintas situs ditolak.' }, 403);
+
+  if (path === '/api/admin/template/upload') {
+    return uploadTemplateCandidate(env, url, request);
+  }
+
+  if (path === '/api/admin/template/activate' || path === '/api/admin/template/restore') {
+    let body;
+    try { body = await readJson(request); }
+    catch (error) { return json({ success: false, message: error.message || 'Data versi template tidak valid.' }, 400); }
+    return activateTemplateVersion(env, body, path.endsWith('/restore'));
+  }
 
   if (path === '/api/admin/template/validate') {
     const length = Number(request.headers.get('content-length') || 0);
@@ -730,18 +1033,15 @@ async function handleAdminManagementRequest(request, env, url) {
       return json({ success: false, message: 'Ukuran file terlalu besar. Batas template adalah 10 MB.' }, 413);
     }
     let body;
-    try {
-      body = await request.json();
-    } catch {
-      return json({ success: false, message: 'Data template tidak dapat dibaca.' }, 400);
-    }
+    try { body = await request.json(); }
+    catch { return json({ success: false, message: 'Data template tidak dapat dibaca.' }, 400); }
     const content = typeof body.content === 'string' ? body.content : '';
     const sizeBytes = new TextEncoder().encode(content).length;
     if (!content || sizeBytes > MAX_TEMPLATE_BYTES) {
       return json({ success: false, message: 'Pilih file RTF yang tidak kosong dan berukuran maksimal 10 MB.' }, 422);
     }
     const inspection = inspectRtf(content);
-    const filename = String(body.filename || 'template.rtf').replace(/[^A-Za-z0-9._-]/gu, '_').slice(0, 120);
+    const filename = safeTemplateFilename(body.filename || 'template.rtf');
     return json({
       success: true,
       filename,
@@ -750,18 +1050,15 @@ async function handleAdminManagementRequest(request, env, url) {
       replacementFormat: { font: 'Arial', fontSizePt: 12 },
       saved: false,
       message: inspection.valid
-        ? 'Validasi berhasil. File belum disimpan atau diaktifkan; template produksi tidak berubah.'
-        : 'Validasi belum lulus. Perbaiki kesalahan sebelum template dapat dipertimbangkan.'
+        ? 'Validasi berhasil. File dapat disimpan sebagai kandidat; template produksi belum berubah.'
+        : 'Validasi belum lulus. Perbaiki kesalahan sebelum template dapat disimpan.'
     });
   }
 
   if (path === '/api/admin/skpd/preview') {
     let body;
-    try {
-      body = await readJson(request);
-    } catch (error) {
-      return json({ success: false, message: error.message || 'Data SKPD tidak valid.' }, 400);
-    }
+    try { body = await readJson(request); }
+    catch (error) { return json({ success: false, message: error.message || 'Data SKPD tidak valid.' }, 400); }
     const skpd = cleanString(body.skpd);
     if (!skpd || skpd.length > 200) {
       return json({ success: false, message: 'Nama SKPD wajib diisi dan maksimal 200 karakter.' }, 422);
@@ -783,7 +1080,7 @@ async function apiHandler(request, env, url) {
     return json({
       success: true,
       app: 'Public HTML Nota Dinas',
-      version: '2.5.0',
+      version: '2.6.0',
       googleSheetsConfigured: googleConfigured,
       readEnabled: String(env.ALLOW_DATA_REGISTER_READ || '').toLowerCase() === 'true',
       titleWriteEnabled: String(env.ALLOW_TITLE_WRITE || '').toLowerCase() === 'true'
@@ -869,11 +1166,8 @@ async function apiHandler(request, env, url) {
       const nomorBag = cleanString(body.nomor_surat_bag_hukum);
       if (!tujuan || !tanggalBag || !nomorBag) throw new Error('Tujuan Pimpinan, Tanggal Bagian Hukum, dan Nomor Surat Bagian Hukum wajib diisi.');
       if (tujuan.length > MAX_FIELD_LENGTH || tanggalBag.length > 100 || nomorBag.length > 200) throw new Error('Salah satu isian terlalu panjang.');
-      const templateUrl = new URL('/templates/NOTA_DINAS.rtf', url);
-      const templateResponse = await env.ASSETS.fetch(new Request(templateUrl));
-      if (!templateResponse.ok) throw new Error('Template Nota Dinas RTF tidak ditemukan pada paket Worker.');
-      const template = await templateResponse.text();
-      const rendered = renderRtf(template, {
+      const activeTemplate = await getActiveTemplate(env, url);
+      const rendered = renderRtf(activeTemplate.content, {
         jenis_phd: session.record.jenis_phd,
         tujuan_pimpinan: tujuan,
         tentang: title,
@@ -915,6 +1209,7 @@ export const __test = {
   toDocumentText, parseDateToIso, toIndonesianDate, mapRow, mapLeader,
   inspectRtf, renderRtf, escapeRtf, hasBalancedRtfGroups, signToken, verifyToken,
   createAdminSessionToken, verifyAdminSession, passwordMatches, handleAdminAuthRequest,
+  hasTemplateStorage, getTemplateManifest, getActiveTemplate, listTemplateVersions, uploadTemplateCandidate, activateTemplateVersion,
   ADMIN_SESSION_COOKIE,
   getGoogleAccessToken, googleSheetsRequest, pingGoogleSheets, readPermohonanRows, saveTitleToColumnG
 };
