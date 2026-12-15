@@ -1,0 +1,21 @@
+PUBLIC HTML PHD — TEST REPORT v2.5.0
+Tanggal: 15 Desember 2026
+Branch: main
+
+CAKUPAN
+- Dashboard administrator memerlukan sesi aktif.
+- Dashboard menampilkan status konfigurasi Google Sheets, pembacaan register, penguncian penulisan judul, dan template RTF.
+- Template aktif diperiksa dari Cloudflare Static Assets.
+- Validasi kandidat RTF memerlukan autentikasi dan tidak mengubah template aktif.
+- RTF tidak valid ditandai berdasarkan header, struktur kurung, dan placeholder wajib.
+- Preview pemetaan SKPD memerlukan autentikasi.
+- Aturan jabatan khusus dan umum ditampilkan sesuai fungsi mapLeader yang ada.
+- Halaman cetak publik dan endpoint lama dipertahankan.
+
+CATATAN
+- Tidak ada penulisan ke Google Spreadsheet dalam pengembangan dashboard ini.
+- Validasi file RTF hanya memeriksa file kandidat; belum menyimpan, mengarsipkan, atau mengaktifkan template.
+- Referensi SKPD dan pemetaan jabatan masih mengikuti aturan bawaan pada source code.
+- Pengelolaan persisten memerlukan binding penyimpanan Cloudflare yang akan dikonfigurasi pada tahap berikutnya.
+- Jumlah PASS/FAIL final mengikuti hasil GitHub Actions, bukan perkiraan.
+
