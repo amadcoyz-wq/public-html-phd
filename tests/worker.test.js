@@ -103,7 +103,8 @@ test('konfigurasi menunjuk Spreadsheet produksi, membatasi login, dan tetap meng
   assert.equal(wranglerConfig.vars.ADMIN_PHD_SPREADSHEET_ID, '1yhrRFJBzsmn1P536pMIx1I243erXhealF0mpYijmmXo');
   assert.equal(wranglerConfig.vars.ALLOW_DATA_REGISTER_READ, 'true');
   assert.equal(wranglerConfig.vars.ALLOW_TITLE_WRITE, 'false');
-  assert.ok(wranglerConfig.assets.run_worker_first.includes('/pengaturan*'));
+  assert.deepEqual(wranglerConfig.assets.run_worker_first, ['/api/*']);
+  assert.equal(wranglerConfig.assets.html_handling, 'auto-trailing-slash');
   assert.equal(wranglerConfig.ratelimits[0].name, 'ADMIN_LOGIN_LIMITER');
   assert.equal(wranglerConfig.ratelimits[0].simple.limit, 5);
   assert.equal(wranglerConfig.ratelimits[0].simple.period, 60);
@@ -181,18 +182,17 @@ test('sesi administrator terikat pada password dan signing secret privat', async
   assert.equal(response.status, 401);
 });
 
-test('route Pengaturan menyajikan halaman login tersendiri tanpa mengunci halaman cetak', async () => {
+test('Worker meneruskan rute Pengaturan ke aset tanpa menulis ulang index.html', async () => {
   let requestedPath = '';
-  const response = await worker.fetch(new Request('https://public.example/pengaturan'), {
+  const response = await worker.fetch(new Request('https://public.example/pengaturan/'), {
     ASSETS: { fetch: async request => {
       requestedPath = new URL(request.url).pathname;
       return new Response('halaman pengaturan', { status: 200 });
     } }
   });
   assert.equal(response.status, 200);
-  assert.equal(requestedPath, '/pengaturan/index.html');
+  assert.equal(requestedPath, '/pengaturan/');
   assert.equal(await response.text(), 'halaman pengaturan');
-  assert.equal(response.headers.get('cache-control'), 'no-store, private');
 });
 
 test('pemetaan jenis PHD sesuai redaksi yang disepakati', () => {
