@@ -124,6 +124,20 @@ test('mesin RTF mengganti seluruh placeholder dan mempertahankan struktur', () =
   assert.ok(rendered.includes('Pengujian \\{RTF\\}'));
 });
 
+test('#TENTANG menghasilkan Title Case', () => {
+  const rendered = __test.renderRtf(template, {
+    jenis_phd: 'SURAT KEPUTUSAN BUPATI',
+    tujuan_pimpinan: 'Kepala Dinas Pendidikan',
+    tentang: 'PENETAPAN TIM PENGELOLA KEGIATAN PENDIDIKAN',
+    tanggal_bag_hukum: '15 Desember 2026',
+    nomor_surat_bag_hukum: '180/123/ND/KUM/2026',
+    tanggal_surat_masuk: '14 Desember 2026',
+    nomor_surat_masuk: '420/123/Disdik/2026'
+  });
+  assert.ok(rendered.includes('{\\f1\\fs24 Penetapan Tim Pengelola Kegiatan Pendidikan}'));
+  assert.equal(rendered.includes('PENETAPAN TIM PENGELOLA KEGIATAN PENDIDIKAN'), false);
+});
+
 test('pemetaan jabatan SKPD sesuai aturan khusus dan umum', () => {
   assert.equal(__test.mapLeader('Sekretariat DPRD Kab. HST').value, 'Sekretaris DPRD Kab. HST');
   assert.equal(__test.mapLeader('Inspektorat Daerah Kab HST').value, 'Inspektur Kab. HST');
