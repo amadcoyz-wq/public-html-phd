@@ -259,14 +259,15 @@ function verifySameOriginPost(request) {
   }
 }
 
-async function adminSessionSigningKey(passwordSecret) {
-  const material = new TextEncoder().encode(passwordSecret + '\u0000PUBLIC_HTML_ADMIN_SESSION_V1');
+async function adminSessionSigningKey(passwordSecret, sessionSecret) {
+  if (!sessionSecret) throw new Error('SESSION_SIGNING_SECRET belum dikonfigurasi.');
+  const material = new TextEncoder().encode(passwordSecret + '\u0000' + sessionSecret + '\u0000PUBLIC_HTML_ADMIN_SESSION_V1');
   return crypto.subtle.importKey(
     'raw', material, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign', 'verify']
   );
 }
 
-async function createAdminSessionToken(passwordSecret) {
+async function createAdminSessionToken(passwordSecret, sessionSecret) {
   const now = Math.floor(Date.now() / 1000);
   const nonce = new Uint8Array(16);
   crypto.getRandomValues(nonce);
@@ -277,14 +278,15 @@ async function createAdminSessionToken(passwordSecret) {
     nonce: base64UrlEncode(nonce)
   };
   const body = base64UrlEncode(new TextEncoder().encode(JSON.stringify(payload)));
-  const key = await adminSessionSigningKey(passwordSecret);
+  const key = await adminSessionSigningKey(passwordSecret, sessionSecret);
   const signature = new Uint8Array(await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(body)));
   return body + '.' + base64UrlEncode(signature);
 }
 
 async function verifyAdminSession(request, env) {
   const passwordSecret = String(env.ADMIN_PASSWORD || '');
-  if (!ADMIN_PIN_PATTERN.test(passwordSecret)) return false;
+  const sessionSecret = String(env.SESSION_SIGNING_SECRET || '');
+  if (!ADMIN_PIN_PATTERN.test(passwordSecret) || !sessionSecret) return false;
   const token = getCookie(request, ADMIN_SESSION_COOKIE);
   if (!token) return false;
   const parts = token.split('.');
@@ -296,7 +298,7 @@ async function verifyAdminSession(request, env) {
     if (payload.exp <= now || payload.iat > now + 60) return false;
     if (payload.exp - payload.iat > ADMIN_SESSION_SECONDS + 5) return false;
     if (typeof payload.nonce !== 'string' || !payload.nonce) return false;
-    const key = await adminSessionSigningKey(passwordSecret);
+    const key = await adminSessionSigningKey(passwordSecret, sessionSecret);
     return await crypto.subtle.verify(
       'HMAC',
       key,
@@ -374,7 +376,11 @@ async function handleAdminAuthRequest(request, env, url) {
       return json({ success: false, message: 'Password ADMIN tidak sesuai. Silakan coba kembali.' }, 401);
     }
 
-    const token = await createAdminSessionToken(configuredPassword);
+    const sessionSecret = String(env.SESSION_SIGNING_SECRET || '');
+    if (!sessionSecret) {
+      return json({ success: false, message: 'SESSION_SIGNING_SECRET belum dikonfigurasi pada Worker Public HTML.' }, 503);
+    }
+    const token = await createAdminSessionToken(configuredPassword, sessionSecret);
     const cookie = `${ADMIN_SESSION_COOKIE}=${token}; Max-Age=${ADMIN_SESSION_SECONDS}; Path=/; HttpOnly; Secure; SameSite=Strict`;
     return json(
       { success: true, authenticated: true, message: 'Autentikasi Pengaturan berhasil.' },
