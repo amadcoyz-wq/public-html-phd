@@ -24,15 +24,16 @@ CAKUPAN PENGUJIAN
 9. Route /pengaturan menyajikan halaman login terpisah.
 10. Pemetaan jenis PHD dan redaksi dokumen.
 11. Validasi template RTF dan seluruh placeholder wajib.
-12. Pemrosesan RTF, struktur kurung, dan format Title Case.
-13. Pemetaan jabatan SKPD.
-14. Ping Google Sheets tanpa operasi tulis.
-15. Lookup register tanpa mengirim field privat ke browser.
-16. Endpoint simpan judul menolak permintaan tanpa sesi administrator.
-17. Simpan judul setelah login hanya memperbarui satu sel kolom G.
-18. Pemeriksaan konflik membatalkan simpan jika judul Spreadsheet berubah.
-19. Penulisan judul tetap terkunci saat ALLOW_TITLE_WRITE=false.
-20. Halaman cetak tetap publik dan judul sementara dapat dicetak tanpa penulisan ke Spreadsheet.
+12. Pemrosesan RTF dan pemeriksaan struktur kurung.
+13. Placeholder #TENTANG menghasilkan Title Case.
+14. Pemetaan jabatan SKPD.
+15. Ping Google Sheets tanpa operasi tulis.
+16. Lookup register tanpa mengirim field privat ke browser.
+17. Endpoint simpan judul menolak permintaan tanpa sesi administrator.
+18. Simpan judul setelah login hanya memperbarui satu sel kolom G.
+19. Pemeriksaan konflik membatalkan simpan jika judul Spreadsheet berubah.
+20. Penulisan judul tetap terkunci saat ALLOW_TITLE_WRITE=false.
+21. Halaman cetak tetap publik dan judul sementara dapat dicetak tanpa penulisan ke Spreadsheet.
 
 BATAS PENGUJIAN
 - Pengujian Google Sheets menggunakan mock API; tidak menulis atau mengubah Spreadsheet produksi.
