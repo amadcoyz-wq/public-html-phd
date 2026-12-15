@@ -629,6 +629,150 @@ function requireReadEnabled(env) {
   }
 }
 
+
+async function getAdminDashboard(request, env, url) {
+  const googleConfigured = Boolean(
+    env.ADMIN_PHD_SPREADSHEET_ID && env.GOOGLE_SERVICE_ACCOUNT_EMAIL &&
+    env.GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY
+  );
+  let template = {
+    available: false,
+    filename: 'NOTA_DINAS.rtf',
+    valid: false,
+    sizeBytes: 0,
+    errors: ['Template RTF belum dapat dibaca dari Static Assets.'],
+    counts: {}
+  };
+  if (env.ASSETS && typeof env.ASSETS.fetch === 'function') {
+    const assetUrl = new URL('/templates/NOTA_DINAS.rtf', url);
+    const assetResponse = await env.ASSETS.fetch(new Request(assetUrl));
+    if (assetResponse.ok) {
+      const content = await assetResponse.text();
+      const inspection = inspectRtf(content);
+      template = {
+        available: true,
+        filename: 'NOTA_DINAS.rtf',
+        source: 'Cloudflare Static Assets',
+        valid: inspection.valid,
+        sizeBytes: new TextEncoder().encode(content).length,
+        counts: inspection.counts,
+        missingPlaceholders: inspection.missingPlaceholders,
+        unknownPlaceholders: inspection.unknownPlaceholders,
+        errors: inspection.errors,
+        replacementFormat: { font: 'Arial', fontSizePt: 12 }
+      };
+    } else {
+      template.errors = ['Template Nota Dinas RTF tidak ditemukan pada Static Assets.'];
+    }
+  }
+  return json({
+    success: true,
+    version: '2.5.0',
+    generatedAt: new Date().toISOString(),
+    system: {
+      googleSheetsConfigured: googleConfigured,
+      readEnabled: String(env.ALLOW_DATA_REGISTER_READ || '').toLowerCase() === 'true',
+      titleWriteEnabled: String(env.ALLOW_TITLE_WRITE || '').toLowerCase() === 'true',
+      templateStorageConfigured: Boolean(env.TEMPLATES && typeof env.TEMPLATES.put === 'function')
+    },
+    template,
+    mappings: {
+      special: [
+        { skpd: 'Sekretariat DPRD Kab. HST', jabatan: 'Sekretaris DPRD Kab. HST' },
+        { skpd: 'Inspektorat Daerah Kab HST', jabatan: 'Inspektur Kab. HST' },
+        { skpd: 'RSUD H. Damanhuri Barabai', jabatan: 'Direktur RSUD H. Damanhuri Barabai' }
+      ],
+      general: [
+        { skpd: 'Dinas / Badan / Bagian', jabatan: 'Kepala + nama instansi lengkap' },
+        { skpd: 'Kecamatan', jabatan: 'Camat + nama kecamatan' }
+      ],
+      manual: [
+        { skpd: 'Satuan Polisi Pamong Praja dan Pemadam Kebakaran', jabatan: 'Diisi manual; aturan otomatis belum ditetapkan.' },
+        { skpd: 'SKPD lain yang belum memiliki aturan', jabatan: 'Diisi manual.' }
+      ]
+    },
+    modules: {
+      template: { status: template.valid ? 'ready' : 'check', editable: false },
+      skpd: { status: 'built-in', editable: false },
+      positions: { status: 'built-in', editable: false }
+    }
+  });
+}
+
+async function handleAdminManagementRequest(request, env, url) {
+  const path = url.pathname;
+  const supported = new Set([
+    '/api/admin/dashboard',
+    '/api/admin/template/validate',
+    '/api/admin/skpd/preview'
+  ]);
+  if (!supported.has(path)) return json({ success: false, message: 'Endpoint administrator tidak ditemukan.' }, 404);
+
+  const expectedMethod = path === '/api/admin/dashboard' ? 'GET' : 'POST';
+  if (request.method !== expectedMethod) return json({ success: false, message: 'Metode tidak diizinkan.' }, 405);
+  if (!(await verifyAdminSession(request, env))) {
+    return json({ success: false, authenticated: false, message: 'Sesi administrator tidak aktif. Masuk kembali melalui halaman Pengaturan.' }, 401);
+  }
+
+  if (path === '/api/admin/dashboard') {
+    try {
+      return await getAdminDashboard(request, env, url);
+    } catch {
+      return json({ success: false, message: 'Data dashboard tidak dapat dimuat. Periksa aset aplikasi.' }, 503);
+    }
+  }
+
+  if (!verifySameOriginPost(request)) return json({ success: false, message: 'Permintaan lintas situs ditolak.' }, 403);
+
+  if (path === '/api/admin/template/validate') {
+    const length = Number(request.headers.get('content-length') || 0);
+    if (length > MAX_TEMPLATE_BYTES + 1_000_000) {
+      return json({ success: false, message: 'Ukuran file terlalu besar. Batas template adalah 10 MB.' }, 413);
+    }
+    let body;
+    try {
+      body = await request.json();
+    } catch {
+      return json({ success: false, message: 'Data template tidak dapat dibaca.' }, 400);
+    }
+    const content = typeof body.content === 'string' ? body.content : '';
+    const sizeBytes = new TextEncoder().encode(content).length;
+    if (!content || sizeBytes > MAX_TEMPLATE_BYTES) {
+      return json({ success: false, message: 'Pilih file RTF yang tidak kosong dan berukuran maksimal 10 MB.' }, 422);
+    }
+    const inspection = inspectRtf(content);
+    const filename = String(body.filename || 'template.rtf').replace(/[^A-Za-z0-9._-]/gu, '_').slice(0, 120);
+    return json({
+      success: true,
+      filename,
+      sizeBytes,
+      validation: inspection,
+      replacementFormat: { font: 'Arial', fontSizePt: 12 },
+      saved: false,
+      message: inspection.valid
+        ? 'Validasi berhasil. File belum disimpan atau diaktifkan; template produksi tidak berubah.'
+        : 'Validasi belum lulus. Perbaiki kesalahan sebelum template dapat dipertimbangkan.'
+    });
+  }
+
+  if (path === '/api/admin/skpd/preview') {
+    let body;
+    try {
+      body = await readJson(request);
+    } catch (error) {
+      return json({ success: false, message: error.message || 'Data SKPD tidak valid.' }, 400);
+    }
+    const skpd = cleanString(body.skpd);
+    if (!skpd || skpd.length > 200) {
+      return json({ success: false, message: 'Nama SKPD wajib diisi dan maksimal 200 karakter.' }, 422);
+    }
+    const mapping = mapLeader(skpd);
+    return json({ success: true, skpd, ...mapping });
+  }
+
+  return json({ success: false, message: 'Endpoint administrator tidak ditemukan.' }, 404);
+}
+
 async function apiHandler(request, env, url) {
   const path = url.pathname;
   const googleConfigured = Boolean(
@@ -639,13 +783,17 @@ async function apiHandler(request, env, url) {
     return json({
       success: true,
       app: 'Public HTML Nota Dinas',
-      version: '2.4.1',
+      version: '2.5.0',
       googleSheetsConfigured: googleConfigured,
       readEnabled: String(env.ALLOW_DATA_REGISTER_READ || '').toLowerCase() === 'true',
       titleWriteEnabled: String(env.ALLOW_TITLE_WRITE || '').toLowerCase() === 'true'
     });
   }
-  if (path.startsWith('/api/admin/')) return handleAdminAuthRequest(request, env, url);
+  if (path.startsWith('/api/admin/')) {
+    const authResponse = await handleAdminAuthRequest(request, env, url);
+    if (authResponse.status !== 404) return authResponse;
+    return handleAdminManagementRequest(request, env, url);
+  }
   if (request.method !== 'POST') return json({ success: false, message: 'Metode tidak diizinkan.' }, 405);
   if (!verifySameOrigin(request)) return json({ success: false, message: 'Permintaan lintas situs ditolak.' }, 403);
 
