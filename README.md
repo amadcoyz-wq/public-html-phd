@@ -186,6 +186,20 @@ Satu placeholder `#JENIS_PHD` digunakan pada template.
 Target Worker: `https://public-html-phd.amadcoyz.workers.dev`. Source code berada pada repository `amadcoyz-wq/public-html-phd` branch `main`. Setelah perubahan masuk ke `main`, pastikan build/deployment terbaru berstatus sukses di Cloudflare Workers. Sebelum login administrator digunakan, Secret `ADMIN_PASSWORD` pada Worker Public HTML harus sudah dipasang sama persis dengan Secret pada Worker `portal-umum-phd`.
 
 
+## Deployment Production melalui GitHub Actions
+
+Deployment Production dijalankan manual melalui workflow `Deploy Public HTML PHD`. Workflow akan menjalankan pengujian, pemeriksaan sintaks, dan validasi Wrangler terlebih dahulu. Perintah `wrangler deploy` hanya dijalankan jika seluruh pemeriksaan lulus.
+
+Sebelum menjalankan workflow, tambahkan dua GitHub Actions repository secrets:
+- `CLOUDFLARE_API_TOKEN`: API token Cloudflare dengan izin Workers Editor untuk Worker `public-html-phd`.
+- `CLOUDFLARE_ACCOUNT_ID`: Account ID Cloudflare tempat Worker tersebut berada.
+
+Buat token melalui Cloudflare Dashboard > Account API Tokens. Pilih custom permission `Edit Cloudflare Workers` dan batasi token pada account yang memuat Worker ini. Jangan menyimpan token pada file repository atau membagikannya melalui chat.
+
+Tambahkan secrets melalui GitHub repository > Settings > Secrets and variables > Actions > New repository secret. Setelah tersimpan, buka tab Actions > Deploy Public HTML PHD > Run workflow.
+
+Workflow deployment bersifat manual (`workflow_dispatch`), sehingga commit biasa tidak otomatis mengubah Production. Deployment harus dijalankan setelah secrets tersedia dan pemeriksaan siap.
+
 ## Pengelolaan Template RTF v2.6.1 — Workers KV
 
 Penyimpanan versi template menggunakan Cloudflare Workers KV:
