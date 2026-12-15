@@ -39,32 +39,22 @@ async function loginAsAdmin(env) {
 }
 
 
-function makeMemoryR2() {
-  const objects = new Map();
+function makeMemoryKV() {
+  const values = new Map();
   return {
-    objects,
-    async get(key) {
-      const item = objects.get(key);
-      if (!item) return null;
-      return {
-        key, size: new TextEncoder().encode(item.body).length,
-        httpMetadata: item.options.httpMetadata || {},
-        customMetadata: item.options.customMetadata || {},
-        async text() { return item.body; },
-        async arrayBuffer() { return new TextEncoder().encode(item.body).buffer; }
-      };
+    values,
+    async get(key, options = {}) {
+      const value = values.get(key);
+      if (value === undefined) return null;
+      if (options === 'json' || options?.type === 'json') return JSON.parse(value);
+      return value;
     },
-    async put(key, value, options = {}) {
-      const body = typeof value === 'string' ? value : await new Response(value).text();
-      objects.set(key, { body, options });
-      return { key, etag: 'mock-etag-' + objects.size };
+    async put(key, value) {
+      values.set(key, String(value));
     },
-    async head(key) {
-      const item = objects.get(key);
-      if (!item) return null;
-      return { key, size: new TextEncoder().encode(item.body).length };
-    },
-    async delete(key) { objects.delete(key); }
+    async delete(key) {
+      values.delete(key);
+    }
   };
 }
 
@@ -86,7 +76,7 @@ async function makeGoogleEnv(options = {}) {
     ALLOW_DATA_REGISTER_READ: 'true',
     ALLOW_TITLE_WRITE: options.allowTitleWrite ? 'true' : 'false',
     ASSETS: { fetch: async () => new Response(template, { status: 200 }) },
-    ...(options.withR2 ? { TEMPLATES: makeMemoryR2() } : {}),
+    ...(options.withKV ? { TEMPLATES_KV: makeMemoryKV() } : {}),
     OUTBOUND_FETCH: async (url, init = {}) => {
       const parsed = new URL(url);
       calls.push({ url: String(url), method: init.method || 'GET', body: init.body || null, headers: init.headers || {} });
@@ -239,7 +229,7 @@ test('dashboard administrator memuat status sistem, template, dan aturan SKPD se
   const response = await worker.fetch(request('/api/admin/dashboard', undefined, 'GET', { cookie }), env);
   const result = await response.json();
   assert.equal(response.status, 200);
-  assert.equal(result.version, '2.6.0');
+  assert.equal(result.version, '2.6.1');
   assert.equal(result.system.googleSheetsConfigured, true);
   assert.equal(result.system.readEnabled, true);
   assert.equal(result.system.titleWriteEnabled, false);
@@ -294,7 +284,7 @@ test('uji pemetaan SKPD hanya dapat digunakan administrator', async () => {
 
 
 test('riwayat template hanya dapat dibaca oleh administrator', async () => {
-  const { env } = await makeGoogleEnv({ withR2: true });
+  const { env } = await makeGoogleEnv({ withKV: true });
   const denied = await worker.fetch(request('/api/admin/template/history', undefined, 'GET'), env);
   assert.equal(denied.status, 401);
   const cookie = await loginAsAdmin(env);
@@ -308,7 +298,7 @@ test('riwayat template hanya dapat dibaca oleh administrator', async () => {
 });
 
 test('upload kandidat RTF menyimpan salinan awal dan tidak langsung mengubah template aktif', async () => {
-  const { env } = await makeGoogleEnv({ withR2: true });
+  const { env } = await makeGoogleEnv({ withKV: true });
   const cookie = await loginAsAdmin(env);
   const candidate = template.replace('NOTA DINAS', 'NOTA DINAS TEMPLATE KANDIDAT');
   const response = await worker.fetch(new Request('https://public.example/api/admin/template/upload', {
@@ -334,8 +324,8 @@ test('upload kandidat RTF menyimpan salinan awal dan tidak langsung mengubah tem
   assert.equal(await active.text(), template);
 });
 
-test('upload template menolak file tidak valid tanpa menulis ke R2', async () => {
-  const { env } = await makeGoogleEnv({ withR2: true });
+test('upload template menolak file tidak valid tanpa menulis ke KV', async () => {
+  const { env } = await makeGoogleEnv({ withKV: true });
   const cookie = await loginAsAdmin(env);
   const response = await worker.fetch(new Request('https://public.example/api/admin/template/upload', {
     method: 'POST',
@@ -343,11 +333,11 @@ test('upload template menolak file tidak valid tanpa menulis ke R2', async () =>
     body: '{\\rtf1 dokumen tidak memiliki placeholder}'
   }), env);
   assert.equal(response.status, 422);
-  assert.equal(env.TEMPLATES.objects.size, 0);
+  assert.equal(env.TEMPLATES_KV.values.size, 0);
 });
 
 test('aktivasi kandidat RTF mengganti template pencetakan tanpa mengubah kop atau data Spreadsheet', async () => {
-  const { env, calls } = await makeGoogleEnv({ withR2: true });
+  const { env, calls } = await makeGoogleEnv({ withKV: true });
   const cookie = await loginAsAdmin(env);
   const candidate = template.replace('NOTA DINAS', 'NOTA DINAS TEMPLATE AKTIF');
   const upload = await worker.fetch(new Request('https://public.example/api/admin/template/upload', {
@@ -380,7 +370,7 @@ test('aktivasi kandidat RTF mengganti template pencetakan tanpa mengubah kop ata
 });
 
 test('pemulihan versi template mengembalikan template sebelumnya', async () => {
-  const { env } = await makeGoogleEnv({ withR2: true });
+  const { env } = await makeGoogleEnv({ withKV: true });
   const cookie = await loginAsAdmin(env);
   const candidate = template.replace('NOTA DINAS', 'NOTA DINAS TEMPLATE KEDUA');
   const upload = await worker.fetch(new Request('https://public.example/api/admin/template/upload', {
@@ -399,7 +389,7 @@ test('pemulihan versi template mengembalikan template sebelumnya', async () => {
   assert.equal(await backup.text(), template);
 });
 
-test('upload kandidat ditolak apabila binding R2 belum dikonfigurasi', async () => {
+test('upload kandidat ditolak apabila binding KV belum dikonfigurasi', async () => {
   const { env } = await makeGoogleEnv();
   const cookie = await loginAsAdmin(env);
   const response = await worker.fetch(new Request('https://public.example/api/admin/template/upload', {
@@ -408,7 +398,7 @@ test('upload kandidat ditolak apabila binding R2 belum dikonfigurasi', async () 
     body: template
   }), env);
   assert.equal(response.status, 503);
-  assert.match((await response.json()).message, /R2 belum terhubung/u);
+  assert.match((await response.json()).message, /Workers KV belum terhubung/u);
 });
 
 test('pemetaan jenis PHD sesuai redaksi yang disepakati', () => {
