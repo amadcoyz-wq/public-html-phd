@@ -7,6 +7,8 @@
   const loginPanel = $('login-panel');
   const adminPanel = $('admin-panel');
   let dashboardData = null;
+  let validatedTemplateContent = null;
+  let validatedTemplateFilename = '';
 
   function showMessage(id, message, success = false) {
     const el = $(id);
@@ -82,6 +84,8 @@
     setText('dashboard-read', statusText(data.system.readEnabled, 'Aktif', 'Nonaktif'));
     setText('dashboard-write', statusText(data.system.titleWriteEnabled, 'Aktif', 'Terkunci'));
     setText('dashboard-template', statusText(data.template.valid, 'Valid', 'Perlu diperiksa'));
+    setText('dashboard-storage', statusText(data.system.templateStorageConfigured, 'Terhubung', 'Belum dikonfigurasi'));
+    setText('template-active-version', data.template.versionId || 'Template bawaan');
 
     setText('template-name', data.template.filename || 'NOTA_DINAS.rtf');
     setText('template-source', data.template.source || 'Tidak tersedia');
@@ -102,6 +106,13 @@
       ? 'Sesi administrator aktif. Penyimpanan permanen judul tersedia pada konfigurasi Worker.'
       : 'Sesi administrator aktif. Penyimpanan permanen judul masih dikunci pada konfigurasi Worker.';
     showMessage('session-message', writeMessage, true);
+    if (data.system.templateStorageConfigured) {
+      showMessage('template-storage-status', 'Cloudflare R2 terhubung. Upload, riwayat, aktivasi, pemulihan, dan backup versi tersedia.', true);
+      $('template-storage-notice').innerHTML = '<strong>Penyimpanan versi aktif</strong><p>Template kandidat disimpan tanpa langsung mengubah template produksi. Aktivasi dan pemulihan dilakukan secara manual oleh administrator.</p>';
+    } else {
+      showMessage('template-storage-status', 'Cloudflare R2 belum terhubung. Template aktif masih dibaca dari Cloudflare Static Assets.', false);
+      $('template-storage-notice').innerHTML = '<strong>Cloudflare R2 belum dikonfigurasi</strong><p>Buat bucket privat bernama public-html-phd-templates, lalu tambahkan binding R2 bernama TEMPLATES pada konfigurasi Worker. Sampai binding tersedia, template bawaan tetap digunakan dan tidak ada perubahan pada dokumen produksi.</p>';
+    }
   }
 
   async function loadDashboard() {
@@ -119,6 +130,7 @@
       }
       if (!response.ok || !result.success) throw new Error(result.message || 'Dashboard tidak dapat dimuat.');
       renderDashboard(result);
+      await loadTemplateHistory();
     } catch (error) {
       showMessage('session-message', error.message || 'Dashboard tidak dapat dimuat.');
     }
@@ -141,6 +153,91 @@
   document.querySelectorAll('[data-open-panel]').forEach(button => {
     button.addEventListener('click', () => activatePanel(button.dataset.openPanel));
   });
+
+
+  function formatDate(value) {
+    if (!value) return '—';
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return String(value);
+    return new Intl.DateTimeFormat('id-ID', { dateStyle: 'medium', timeStyle: 'short' }).format(date);
+  }
+
+  async function loadTemplateHistory() {
+    const body = $('template-history-rows');
+    body.replaceChildren();
+    const loading = document.createElement('tr');
+    const loadingCell = document.createElement('td');
+    loadingCell.colSpan = 5;
+    loadingCell.textContent = 'Memuat riwayat template…';
+    loading.append(loadingCell);
+    body.append(loading);
+    try {
+      const response = await fetch('/api/admin/template/history', {
+        method: 'GET', credentials: 'same-origin', cache: 'no-store',
+        headers: { accept: 'application/json' }
+      });
+      const result = await response.json();
+      if (response.status === 401) throw new Error('Sesi administrator berakhir. Masuk kembali.');
+      if (!response.ok || !result.success) throw new Error(result.message || 'Riwayat template tidak dapat dimuat.');
+      body.replaceChildren();
+      for (const version of result.versions || []) {
+        const row = document.createElement('tr');
+        const fileCell = document.createElement('td');
+        const fileName = document.createElement('strong');
+        fileName.textContent = version.filename || 'NOTA_DINAS.rtf';
+        const versionId = document.createElement('small');
+        versionId.className = 'history-version-id';
+        versionId.textContent = version.id;
+        fileCell.append(fileName, versionId);
+
+        const dateCell = document.createElement('td');
+        dateCell.textContent = formatDate(version.createdAt);
+        const sizeCell = document.createElement('td');
+        sizeCell.textContent = formatBytes(version.sizeBytes);
+        const statusCell = document.createElement('td');
+        statusCell.textContent = version.status || 'Tersimpan';
+        const actionCell = document.createElement('td');
+        if (!version.isActive && (version.canRestore || version.kind === 'uploaded')) {
+          const button = document.createElement('button');
+          button.type = 'button';
+          button.className = 'history-action-button';
+          button.dataset.templateAction = version.canRestore ? 'restore' : 'activate';
+          button.dataset.templateId = version.id;
+          button.textContent = version.canRestore ? 'Pulihkan' : 'Aktifkan';
+          actionCell.append(button);
+        } else if (version.isActive) {
+          const activeLabel = document.createElement('span');
+          activeLabel.className = 'active-version-label';
+          activeLabel.textContent = 'Versi aktif';
+          actionCell.append(activeLabel);
+        } else {
+          actionCell.textContent = '—';
+        }
+        row.append(fileCell, dateCell, sizeCell, statusCell, actionCell);
+        body.append(row);
+      }
+      if (!body.children.length) {
+        const row = document.createElement('tr');
+        const cell = document.createElement('td');
+        cell.colSpan = 5;
+        cell.textContent = 'Belum ada riwayat template.';
+        row.append(cell);
+        body.append(row);
+      }
+      $('upload-template-button').disabled = !result.storageConfigured || !validatedTemplateContent;
+      if (!result.storageConfigured) {
+        $('upload-template-button').disabled = true;
+      }
+    } catch (error) {
+      body.replaceChildren();
+      const row = document.createElement('tr');
+      const cell = document.createElement('td');
+      cell.colSpan = 5;
+      cell.textContent = error.message || 'Riwayat template tidak dapat dimuat.';
+      row.append(cell);
+      body.append(row);
+    }
+  }
 
   async function checkSession() {
     try {
@@ -191,6 +288,15 @@
     $('toggle-password').setAttribute('aria-label', visible ? 'Tampilkan password' : 'Sembunyikan password');
   });
 
+  $('template-file').addEventListener('change', () => {
+    validatedTemplateContent = null;
+    validatedTemplateFilename = '';
+    $('upload-template-button').hidden = true;
+    $('upload-template-button').disabled = true;
+    showMessage('template-validation-result', '');
+    showMessage('template-upload-result', '');
+  });
+
   $('template-validate-form').addEventListener('submit', async event => {
     event.preventDefault();
     const file = $('template-file').files[0];
@@ -198,6 +304,9 @@
     const button = $('validate-template-button');
     button.disabled = true;
     button.textContent = 'Memvalidasi…';
+    validatedTemplateContent = null;
+    $('upload-template-button').hidden = true;
+    $('upload-template-button').disabled = true;
     showMessage('template-validation-result', '');
     try {
       if (!file.name.toLowerCase().endsWith('.rtf')) throw new Error('File harus memiliki ekstensi .rtf.');
@@ -212,13 +321,85 @@
       if (!response.ok || !result.success) throw new Error(result.message || 'Validasi gagal.');
       const validation = result.validation;
       const details = validation.errors.length ? validation.errors.join(' ') : 'Seluruh placeholder wajib ditemukan dan struktur RTF seimbang.';
-      const notSaved = ' File ini hanya diperiksa; template aktif tidak berubah.';
-      showMessage('template-validation-result', (validation.valid ? 'VALID — ' : 'BELUM VALID — ') + details + notSaved, validation.valid);
+      showMessage('template-validation-result', (validation.valid ? 'VALID — ' : 'BELUM VALID — ') + details + ' Template aktif belum berubah.', validation.valid);
+      if (validation.valid) {
+        validatedTemplateContent = content;
+        validatedTemplateFilename = file.name;
+        $('upload-template-button').hidden = false;
+        $('upload-template-button').disabled = !dashboardData?.system?.templateStorageConfigured;
+        showMessage('template-upload-result', dashboardData?.system?.templateStorageConfigured
+          ? 'File lolos validasi. Simpan sebagai kandidat jika ingin menambahkannya ke riwayat.'
+          : 'File lolos validasi, tetapi penyimpanan belum tersedia karena binding Cloudflare R2 belum dikonfigurasi.', false);
+      }
     } catch (error) {
       showMessage('template-validation-result', error.message || 'File tidak dapat divalidasi.');
     } finally {
       button.disabled = false;
       button.textContent = 'Validasi Template';
+    }
+  });
+
+  $('upload-template-button').addEventListener('click', async () => {
+    if (!validatedTemplateContent || !validatedTemplateFilename) return;
+    const button = $('upload-template-button');
+    button.disabled = true;
+    button.textContent = 'Menyimpan kandidat…';
+    showMessage('template-upload-result', '');
+    try {
+      const response = await fetch('/api/admin/template/upload', {
+        method: 'POST', credentials: 'same-origin',
+        headers: {
+          'content-type': 'application/rtf',
+          'x-template-filename': encodeURIComponent(validatedTemplateFilename),
+          accept: 'application/json'
+        },
+        body: validatedTemplateContent
+      });
+      const result = await response.json();
+      if (!response.ok || !result.success) throw new Error(result.message || 'Template tidak dapat disimpan.');
+      showMessage('template-upload-result', result.message, true);
+      validatedTemplateContent = null;
+      validatedTemplateFilename = '';
+      $('template-file').value = '';
+      $('upload-template-button').hidden = true;
+      await loadTemplateHistory();
+    } catch (error) {
+      showMessage('template-upload-result', error.message || 'Template tidak dapat disimpan.');
+    } finally {
+      button.disabled = false;
+      button.textContent = 'Simpan sebagai Kandidat di R2';
+    }
+  });
+
+  $('refresh-template-history').addEventListener('click', loadTemplateHistory);
+
+  $('template-history-rows').addEventListener('click', async event => {
+    const button = event.target.closest('[data-template-action]');
+    if (!button) return;
+    const action = button.dataset.templateAction;
+    const id = button.dataset.templateId;
+    if (!id) return;
+    const restore = action === 'restore';
+    const prompt = restore
+      ? 'Pulihkan versi template sebelumnya? Versi aktif saat ini tetap tersimpan dalam riwayat.'
+      : 'Aktifkan kandidat template ini? Pencetakan berikutnya akan menggunakan versi tersebut.';
+    if (!window.confirm(prompt)) return;
+    button.disabled = true;
+    button.textContent = 'Memproses…';
+    try {
+      const response = await fetch('/api/admin/template/' + (restore ? 'restore' : 'activate'), {
+        method: 'POST', credentials: 'same-origin',
+        headers: { 'content-type': 'application/json', accept: 'application/json' },
+        body: JSON.stringify({ id })
+      });
+      const result = await response.json();
+      if (!response.ok || !result.success) throw new Error(result.message || 'Versi template tidak dapat diproses.');
+      showMessage('template-upload-result', result.message, true);
+      await loadDashboard();
+    } catch (error) {
+      showMessage('template-upload-result', error.message || 'Versi template tidak dapat diproses.');
+      button.disabled = false;
+      button.textContent = restore ? 'Pulihkan' : 'Aktifkan';
     }
   });
 
