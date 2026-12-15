@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#183b67">
   <meta name="robots" content="noindex,nofollow">
   <title>Pengaturan Administrator — Public HTML PHD</title>
-  <link rel="stylesheet" href="/assets/settings.css?v=2.5.0">
+  <link rel="stylesheet" href="/assets/settings.css?v=2.6.0">
 </head>
 <body>
   <header class="settings-topbar">
@@ -62,7 +62,8 @@
           <article class="status-card"><span>Google Sheets</span><strong id="dashboard-sheets">Memeriksa…</strong><small>Koneksi konfigurasi ADMIN PHD</small></article>
           <article class="status-card"><span>Pembacaan register</span><strong id="dashboard-read">Memeriksa…</strong><small>ALLOW_DATA_REGISTER_READ</small></article>
           <article class="status-card"><span>Simpan judul permanen</span><strong id="dashboard-write">Memeriksa…</strong><small>ALLOW_TITLE_WRITE</small></article>
-          <article class="status-card"><span>Template RTF</span><strong id="dashboard-template">Memeriksa…</strong><small>NOTA_DINAS.rtf</small></article>
+          <article class="status-card"><span>Template RTF</span><strong id="dashboard-template">Memeriksa…</strong><small>Template aktif</small></article>
+          <article class="status-card"><span>Penyimpanan R2</span><strong id="dashboard-storage">Memeriksa…</strong><small>Riwayat dan backup template</small></article>
         </div>
         <div class="notice-panel">
           <strong>Tahap pengembangan v2.5.0</strong>
@@ -79,14 +80,16 @@
       <section class="dashboard-view" data-dashboard-panel="template" hidden>
         <div class="section-heading"><div><div class="eyebrow">MODUL 01</div><h2>Pengelolaan Template RTF</h2></div><span id="template-status-badge" class="version-badge">Memeriksa…</span></div>
         <div class="detail-card">
-          <div class="detail-title"><strong>Template aktif</strong><a class="text-link" href="/templates/NOTA_DINAS.rtf" target="_blank" rel="noopener">Unduh template saat ini</a></div>
+          <div class="detail-title"><strong>Template aktif</strong><a class="text-link" href="/api/admin/template/backup">Unduh backup template aktif</a></div>
           <dl class="detail-list">
             <div><dt>Nama file</dt><dd id="template-name">Memuat…</dd></div>
             <div><dt>Sumber</dt><dd id="template-source">Memuat…</dd></div>
             <div><dt>Ukuran</dt><dd id="template-size">Memuat…</dd></div>
             <div><dt>Format hasil placeholder</dt><dd>Arial, 12 pt</dd></div>
+            <div><dt>Versi aktif</dt><dd id="template-active-version">Memuat…</dd></div>
           </dl>
           <div id="template-errors" class="message" role="status" hidden></div>
+          <div id="template-storage-status" class="message" role="status" aria-live="polite" hidden></div>
           <h3>Placeholder wajib</h3>
           <ul id="placeholder-list" class="placeholder-list"><li>Memuat daftar placeholder…</li></ul>
         </div>
@@ -99,8 +102,16 @@
             <button id="validate-template-button" class="primary-button" type="submit">Validasi Template</button>
           </form>
           <div id="template-validation-result" class="message" role="status" aria-live="polite" hidden></div>
+          <button id="upload-template-button" class="primary-button" type="button" hidden disabled>Simpan sebagai Kandidat di R2</button>
+          <p class="muted-copy">File yang disimpan akan menjadi kandidat terlebih dahulu. Template aktif tidak berubah sampai administrator memilih Aktifkan.</p>
+          <div id="template-upload-result" class="message" role="status" aria-live="polite" hidden></div>
         </div>
-        <div class="notice-panel"><strong>Penyimpanan versi belum diaktifkan</strong><p>Template produksi tidak dapat diganti dari dashboard pada tahap ini. Pengaktifan unggah, arsip, dan pemulihan versi memerlukan penyimpanan objek Cloudflare yang akan dikonfigurasi pada tahap berikutnya.</p></div>
+        <div class="detail-card">
+          <div class="detail-title"><strong>Riwayat dan pemulihan template</strong><button id="refresh-template-history" class="secondary-button" type="button">Perbarui Riwayat</button></div>
+          <p class="muted-copy">Setiap versi disimpan sebagai file terpisah. Versi aktif dapat diunduh sebagai backup; versi kandidat dapat diaktifkan dan versi sebelumnya dapat dipulihkan.</p>
+          <div class="table-wrap"><table><thead><tr><th>Versi / File</th><th>Tanggal disimpan</th><th>Ukuran</th><th>Status</th><th>Tindakan</th></tr></thead><tbody id="template-history-rows"><tr><td colspan="5">Memuat riwayat template…</td></tr></tbody></table></div>
+        </div>
+        <div id="template-storage-notice" class="notice-panel"><strong>Menyiapkan penyimpanan versi</strong><p>Status penyimpanan R2 akan ditampilkan di sini.</p></div>
       </section>
 
       <section class="dashboard-view" data-dashboard-panel="skpd" hidden>
@@ -143,6 +154,6 @@
       </div>
     </section>
   </main>
-  <script src="/assets/settings.js?v=2.5.0" defer></script>
+  <script src="/assets/settings.js?v=2.6.0" defer></script>
 </body>
 </html>
