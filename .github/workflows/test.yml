@@ -23,5 +23,7 @@ jobs:
         run: npm install --no-audit --no-fund
       - name: Run Worker tests
         run: npm test
+      - name: Check JavaScript syntax
+        run: node --check src/index.js && node --check public/assets/app.js && node --check public/assets/settings.js
       - name: Validate Worker build and Wrangler configuration
         run: npx wrangler deploy --dry-run
