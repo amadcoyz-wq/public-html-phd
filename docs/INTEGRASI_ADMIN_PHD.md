@@ -1,8 +1,21 @@
-# Kontrak integrasi ADMIN PHD — v2.3.1
+# Kontrak integrasi ADMIN PHD — v2.4.0
 
 ## Metode koneksi
 
 Public HTML berkomunikasi langsung dengan Google Sheets API menggunakan Google Cloud service account. Worker tidak memanggil Google Apps Script Web App dan tidak membutuhkan API Key Apps Script.
+
+## Autentikasi halaman Pengaturan
+
+- Halaman Cetak Nota Dinas tetap dapat digunakan tanpa login.
+- Halaman Pengaturan berada pada `/pengaturan/` dan memakai login terpisah.
+- Login hanya meminta password; tidak ada username.
+- Secret Cloudflare `ADMIN_PASSWORD` pada Worker `public-html-phd` harus sama persis dengan Secret `ADMIN_PASSWORD` pada Worker `portal-umum-phd`.
+- Password tidak ditanam pada HTML, JavaScript, `wrangler.jsonc`, atau repository.
+- Sesi berlaku 8 jam dan disimpan pada cookie `HttpOnly`, `Secure`, `SameSite=Strict`, dengan prefix `__Host-`.
+- Binding `ADMIN_LOGIN_LIMITER` membatasi 5 percobaan per 60 detik per kombinasi alamat IP dan user-agent.
+- Login Portal UMUM PHD tidak otomatis membuka sesi Pengaturan Public HTML; kedua Worker memiliki sesi terpisah.
+- Endpoint `POST /api/register/title` memerlukan sesi administrator dan tetap tunduk pada `ALLOW_TITLE_WRITE`.
+- Endpoint `POST /api/document/rtf` tetap publik. Pengguna umum dapat mengubah judul sementara untuk hasil cetak tanpa menyimpan perubahan ke Spreadsheet.
 
 ## Tab yang diperiksa
 
