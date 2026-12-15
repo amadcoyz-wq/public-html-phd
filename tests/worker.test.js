@@ -195,6 +195,71 @@ test('Worker meneruskan rute Pengaturan ke aset tanpa menulis ulang index.html',
   assert.equal(await response.text(), 'halaman pengaturan');
 });
 
+
+test('dashboard administrator menolak akses tanpa sesi aktif', async () => {
+  const { env } = await makeGoogleEnv();
+  const response = await worker.fetch(request('/api/admin/dashboard', undefined, 'GET'), env);
+  assert.equal(response.status, 401);
+});
+
+test('dashboard administrator memuat status sistem, template, dan aturan SKPD setelah login', async () => {
+  const { env } = await makeGoogleEnv();
+  const cookie = await loginAsAdmin(env);
+  const response = await worker.fetch(request('/api/admin/dashboard', undefined, 'GET', { cookie }), env);
+  const result = await response.json();
+  assert.equal(response.status, 200);
+  assert.equal(result.version, '2.5.0');
+  assert.equal(result.system.googleSheetsConfigured, true);
+  assert.equal(result.system.readEnabled, true);
+  assert.equal(result.system.titleWriteEnabled, false);
+  assert.equal(result.template.available, true);
+  assert.equal(result.template.valid, true);
+  assert.equal(result.template.replacementFormat.font, 'Arial');
+  assert.equal(result.template.replacementFormat.fontSizePt, 12);
+  assert.equal(result.mappings.special.length, 3);
+  assert.equal(result.mappings.general.length, 2);
+});
+
+test('validasi file template RTF memerlukan sesi administrator dan tidak menyimpan file', async () => {
+  const { env } = await makeGoogleEnv();
+  const denied = await worker.fetch(request('/api/admin/template/validate', { filename: 'uji.rtf', content: template }), env);
+  assert.equal(denied.status, 401);
+  const cookie = await loginAsAdmin(env);
+  const response = await worker.fetch(request('/api/admin/template/validate', { filename: 'uji.rtf', content: template }, 'POST', { cookie }), env);
+  const result = await response.json();
+  assert.equal(response.status, 200);
+  assert.equal(result.validation.valid, true);
+  assert.equal(result.saved, false);
+  assert.equal(result.replacementFormat.font, 'Arial');
+  assert.equal(result.replacementFormat.fontSizePt, 12);
+  assert.equal(result.validation.counts['#TENTANG'] > 0, true);
+});
+
+test('validasi template menandai RTF yang tidak memiliki placeholder wajib', async () => {
+  const { env } = await makeGoogleEnv();
+  const cookie = await loginAsAdmin(env);
+  const response = await worker.fetch(request('/api/admin/template/validate', {
+    filename: 'tidak-lengkap.rtf',
+    content: '{\\rtf1\nDokumen tanpa placeholder wajib}'
+  }, 'POST', { cookie }), env);
+  const result = await response.json();
+  assert.equal(response.status, 200);
+  assert.equal(result.validation.valid, false);
+  assert.ok(result.validation.missingPlaceholders.includes('#TENTANG'));
+});
+
+test('uji pemetaan SKPD hanya dapat digunakan administrator', async () => {
+  const { env } = await makeGoogleEnv();
+  const denied = await worker.fetch(request('/api/admin/skpd/preview', { skpd: 'Kecamatan Barabai' }), env);
+  assert.equal(denied.status, 401);
+  const cookie = await loginAsAdmin(env);
+  const response = await worker.fetch(request('/api/admin/skpd/preview', { skpd: 'Kecamatan Barabai' }, 'POST', { cookie }), env);
+  const result = await response.json();
+  assert.equal(response.status, 200);
+  assert.equal(result.value, 'Camat Barabai');
+  assert.equal(result.needsManual, false);
+});
+
 test('pemetaan jenis PHD sesuai redaksi yang disepakati', () => {
   assert.equal(__test.toDocumentText('SURAT KEPUTUSAN BUPATI'), 'Keputusan Bupati Kabupaten Hulu Sungai Tengah');
   assert.equal(__test.toDocumentText('SK Sekretaris Daerah'), 'Keputusan Sekretaris Daerah Kab. HST');
