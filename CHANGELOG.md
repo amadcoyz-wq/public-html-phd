@@ -1,5 +1,15 @@
 # Changelog
 
+## v2.4.0 — Password-only administrator access
+- Menambahkan halaman `/pengaturan/` dengan login password-only tanpa username.
+- Menggunakan Secret `ADMIN_PASSWORD` yang sama dengan Worker `portal-umum-phd`; secret tetap disimpan hanya di Cloudflare.
+- Menambahkan sesi administrator 8 jam dengan cookie `HttpOnly`, `Secure`, dan `SameSite=Strict`.
+- Membatasi login dengan Cloudflare Rate Limiting: 5 percobaan per 60 detik.
+- Melindungi endpoint simpan judul dengan sesi administrator.
+- Mempertahankan halaman cetak publik tanpa login dan mengizinkan judul sementara pada dokumen RTF tanpa menulis ke Spreadsheet.
+- `ALLOW_TITLE_WRITE=false` tetap dipertahankan sampai diaktifkan secara terpisah.
+
+
 ## v2.3.1 — Penyesuaian ke Spreadsheet produksi
 - Mengunci ID Spreadsheet produksi yang diberikan pengguna pada konfigurasi Worker (ID bukan rahasia).
 - Validasi header hanya membaca `PERMOHONAN KOREKSI!A1:G1`, sesuai struktur nyata yang telah diperiksa.
