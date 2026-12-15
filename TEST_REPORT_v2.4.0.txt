@@ -1,0 +1,43 @@
+PUBLIC HTML PHD — TEST REPORT v2.4.0
+Tanggal: 15 Desember 2026
+Branch: main
+Commit yang diuji: 1a41c38b9a00b071dbe99a06584aee2781dfc253
+GitHub Actions run: 49537459164
+Workflow: Public HTML tests
+
+HASIL
+- npm test: 19 PASS, 0 FAIL.
+- Wrangler deploy --dry-run: PASS.
+- Build/configuration validation: PASS.
+- Node.js runner: 22.23.5.
+
+CAKUPAN PENGUJIAN
+1. Konfigurasi Spreadsheet produksi, akses baca, status penguncian tulis, route Pengaturan, dan rate limiter.
+2. Login administrator hanya menggunakan password tanpa username.
+3. Password benar menghasilkan sesi 8 jam.
+4. Password salah ditolak.
+5. Login gagal tertutup bila rate limiter tidak tersedia.
+6. Batas percobaan login dan pemeriksaan same-origin.
+7. Pemeriksaan sesi melalui cookie HttpOnly dan proses logout.
+8. Route /pengaturan menyajikan halaman login terpisah.
+9. Pemetaan jenis PHD dan redaksi dokumen.
+10. Validasi template RTF dan seluruh placeholder wajib.
+11. Pemrosesan RTF, struktur kurung, dan format Title Case.
+12. Pemetaan jabatan SKPD.
+13. Ping Google Sheets tanpa operasi tulis.
+14. Lookup register tanpa mengirim field privat ke browser.
+15. Endpoint simpan judul menolak permintaan tanpa sesi administrator.
+16. Simpan judul setelah login hanya memperbarui satu sel kolom G.
+17. Pemeriksaan konflik membatalkan simpan jika judul Spreadsheet berubah.
+18. Penulisan judul tetap terkunci saat ALLOW_TITLE_WRITE=false.
+19. Halaman cetak tetap publik dan judul sementara dapat dicetak tanpa penulisan ke Spreadsheet.
+
+BATAS PENGUJIAN
+- Pengujian Google Sheets menggunakan mock API; tidak menulis atau mengubah Spreadsheet produksi.
+- ALLOW_TITLE_WRITE tetap false.
+- Pengujian ini memvalidasi source code dan konfigurasi Wrangler, bukan autentikasi pada Worker produksi.
+- Sebelum login dapat digunakan pada Worker, Secret ADMIN_PASSWORD di Cloudflare Worker public-html-phd harus diisi dengan nilai yang sama persis seperti Secret ADMIN_PASSWORD pada Worker portal-umum-phd.
+- Setelah Secret dipasang dan Worker ter-deploy, lakukan uji login langsung pada /pengaturan/.
+
+KESIMPULAN
+Seluruh 19 pengujian otomatis lulus dan Wrangler dry-run berhasil. Fondasi login password-only administrator serta pemisahan akses publik dan administrator siap untuk konfigurasi Secret dan pengujian langsung pada Worker.
