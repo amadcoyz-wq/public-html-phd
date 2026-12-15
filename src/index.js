@@ -7,7 +7,7 @@ const MAX_FIELD_LENGTH = 10_000;
 const TOKEN_TTL_SECONDS = 20 * 60;
 const ADMIN_SESSION_COOKIE = '__Host-public_html_admin_session';
 const ADMIN_SESSION_SECONDS = 8 * 60 * 60;
-const ADMIN_PIN_PATTERN = /^\\d{4}$/;
+const ADMIN_PIN_PATTERN = /^\d{4}$/;
 const MONTHS = ['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'];
 const EXPECTED_PERMOHONAN_HEADER = [
   'NOMOR REGISTER', 'TANGGAL INPUT', 'ASAL DINAS', 'TANGGAL SURAT',
@@ -260,7 +260,7 @@ function verifySameOriginPost(request) {
 }
 
 async function adminSessionSigningKey(passwordSecret) {
-  const material = new TextEncoder().encode(passwordSecret + '\\u0000PUBLIC_HTML_ADMIN_SESSION_V1');
+  const material = new TextEncoder().encode(passwordSecret + '\u0000PUBLIC_HTML_ADMIN_SESSION_V1');
   return crypto.subtle.importKey(
     'raw', material, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign', 'verify']
   );
@@ -340,7 +340,7 @@ async function handleAdminAuthRequest(request, env, url) {
     const userAgent = request.headers.get('User-Agent') || 'unknown-agent';
     const rateKeyBytes = await crypto.subtle.digest(
       'SHA-256',
-      new TextEncoder().encode(clientIp + '\\u0000' + userAgent)
+      new TextEncoder().encode(clientIp + '\u0000' + userAgent)
     );
     const rateKey = Array.from(new Uint8Array(rateKeyBytes), byte => byte.toString(16).padStart(2, '0')).join('');
     let rateResult;
