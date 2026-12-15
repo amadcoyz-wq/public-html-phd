@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#183b67">
+  <meta name="robots" content="noindex,nofollow">
+  <title>Pengaturan Administrator — Public HTML PHD</title>
+  <link rel="stylesheet" href="/assets/settings.css">
+</head>
+<body>
+  <header class="settings-topbar">
+    <a class="brand" href="/" aria-label="Kembali ke halaman cetak">
+      <span class="brand-mark">PHD</span>
+      <span><strong>PUBLIC HTML</strong><small>Pengaturan Administrator</small></span>
+    </a>
+    <a class="back-link" href="/">Kembali ke Cetak Nota Dinas</a>
+  </header>
+
+  <main class="settings-shell">
+    <section id="login-panel" class="settings-card">
+      <div class="eyebrow">AKSES TERBATAS</div>
+      <div class="lock-icon" aria-hidden="true">⌑</div>
+      <h1>Pengaturan Public HTML</h1>
+      <p class="intro">Masukkan password administrator untuk membuka area Pengaturan. Username tidak diperlukan.</p>
+      <form id="login-form" autocomplete="on">
+        <label for="admin-password">Password ADMIN</label>
+        <div class="password-wrap">
+          <input id="admin-password" name="password" type="password" inputmode="numeric" pattern="[0-9]{4}" minlength="4" maxlength="4" autocomplete="current-password" placeholder="Masukkan password" required>
+          <button id="toggle-password" class="toggle-password" type="button" aria-label="Tampilkan password">Lihat</button>
+        </div>
+        <p class="hint">Gunakan password yang sama dengan password ADMIN pada proyek portal-umum-phd.</p>
+        <div id="login-message" class="message" role="alert" aria-live="polite" hidden></div>
+        <button id="login-button" class="primary-button" type="submit">Masuk ke Pengaturan</button>
+      </form>
+      <p class="security-note">Halaman Cetak Nota Dinas tetap dapat digunakan tanpa login. Sesi Pengaturan Public HTML berdiri sendiri dan tidak otomatis mengikuti sesi login Portal UMUM PHD.</p>
+    </section>
+
+    <section id="admin-panel" class="settings-card" hidden>
+      <div class="eyebrow">SESI ADMINISTRATOR AKTIF</div>
+      <div class="success-icon" aria-hidden="true">✓</div>
+      <h1>Akses Pengaturan Dibuka</h1>
+      <p class="intro">Autentikasi berhasil. Sesi administrator berlaku selama 8 jam pada browser ini.</p>
+      <div class="access-summary">
+        <strong>Hak akses administrator</strong>
+        <p>Login ini mengaktifkan akses untuk tindakan yang dibatasi administrator, termasuk penyimpanan permanen perubahan judul apabila fitur tulis diaktifkan pada konfigurasi Worker.</p>
+      </div>
+      <div class="panel-actions">
+        <a class="primary-button link-button" href="/">Kembali ke Cetak Nota Dinas</a>
+        <button id="logout-button" class="secondary-button" type="button">Keluar dari Pengaturan</button>
+      </div>
+      <div id="session-message" class="message" role="status" aria-live="polite"></div>
+    </section>
+  </main>
+  <script src="/assets/settings.js" defer></script>
+</body>
+</html>
