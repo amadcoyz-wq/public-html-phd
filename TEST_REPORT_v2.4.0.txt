@@ -1,13 +1,14 @@
 PUBLIC HTML PHD — TEST REPORT v2.4.0
 Tanggal: 15 Desember 2026
 Branch: main
-Commit yang diuji: 1a41c38b9a00b071dbe99a06584aee2781dfc253
-GitHub Actions run: 49537459164
+Commit yang diuji: 8dbb75d60557d71919f2e70818c842fac6e07cd4
+GitHub Actions run: 49537823658
 Workflow: Public HTML tests
 
 HASIL
 - npm test: 19 PASS, 0 FAIL.
 - Wrangler deploy --dry-run: PASS.
+- JavaScript syntax checks (Worker, halaman cetak, dan halaman Pengaturan): PASS.
 - Build/configuration validation: PASS.
 - Node.js runner: 22.23.5.
 
