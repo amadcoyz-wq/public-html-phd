@@ -1,0 +1,33 @@
+PUBLIC HTML PHD — TEST REPORT v2.4.1
+Tanggal: 15 Desember 2026
+Branch: main
+Commit yang diuji: c229b8eddf8fc03bb2337d82c2607efb5d446be4
+GitHub Actions run: 49540582280
+Workflow: Public HTML tests
+
+HASIL
+- npm test: 21 PASS, 0 FAIL.
+- JavaScript syntax checks (Worker, halaman cetak, dan halaman Pengaturan): PASS.
+- Wrangler deploy --dry-run: PASS.
+- Validasi konfigurasi Static Assets: PASS.
+
+PERBAIKAN YANG DIUJI
+1. Menghapus route Worker-first khusus /pengaturan*.
+2. Menghapus rewrite manual /pengaturan/ menjadi /pengaturan/index.html.
+3. Mengatur run_worker_first hanya untuk /api/*.
+4. Menetapkan assets.html_handling = auto-trailing-slash.
+5. Memastikan Worker, bila menerima request /pengaturan/, meneruskan path tersebut apa adanya ke ASSETS.
+6. Mempertahankan autentikasi administrator, cookie HttpOnly, rate limiter, dan sesi 8 jam.
+7. Memastikan fitur cetak publik dan penguncian ALLOW_TITLE_WRITE=false tetap berjalan.
+
+PENYEBAB BUG
+Cloudflare Static Assets menggunakan canonical trailing slash untuk folder index. Request ke /pengaturan/index.html diarahkan kembali ke /pengaturan/. Karena /pengaturan* sebelumnya selalu memanggil Worker lebih dahulu, Worker mengubahnya kembali menjadi /pengaturan/index.html sehingga terjadi redirect loop.
+
+BATAS PENGUJIAN
+- Pengujian dilakukan melalui GitHub Actions dan Wrangler dry-run.
+- Pengujian tidak mengubah Spreadsheet produksi.
+- Keberhasilan CI tidak otomatis membuktikan Worker produksi telah menerima deployment terbaru.
+- Setelah deployment Cloudflare selesai, halaman /pengaturan/ perlu diuji langsung di browser.
+
+KESIMPULAN
+Seluruh 21 pengujian otomatis lulus. Perbaikan routing menghilangkan penyebab redirect loop pada konfigurasi source code. Verifikasi akhir tetap dilakukan setelah versi 2.4.1 aktif pada Worker produksi.
