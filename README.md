@@ -36,12 +36,13 @@ Public HTML untuk pencetakan Nota Dinas berdasarkan Nomor Register ADMIN PHD. Pa
 - Snapshot sesi hanya menyimpan nomor baris dan judul awal; token QR, kontak peneliti, dan data privat lain tidak disimpan di token sesi.
 - Endpoint ping memeriksa akses Google, keberadaan tab, dan header permohonan tanpa menulis data.
 
-## Pengujian v2.4.0
+## Pengujian v2.4.1
 
 - 21 pengujian otomatis lulus, 0 gagal.
-- `npx wrangler deploy --dry-run` berhasil.
-- Laporan lengkap: `TEST_REPORT_v2.4.0.txt`.
+- Pemeriksaan sintaks JavaScript dan `npx wrangler deploy --dry-run` berhasil.
+- Laporan perbaikan redirect: `TEST_REPORT_v2.4.1.txt`.
 - GitHub Actions menjalankan pengujian dan validasi konfigurasi setiap ada push ke `main`.
+- Pengujian produksi dilakukan setelah deployment Cloudflare versi terbaru selesai.
 
 ## Arsitektur
 
