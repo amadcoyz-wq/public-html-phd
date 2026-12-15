@@ -1,5 +1,14 @@
 # Changelog
 
+## v2.5.0 — Administrator dashboard foundation
+- Mengganti layar sukses login dengan Dashboard Administrator.
+- Menampilkan status koneksi konfigurasi, pembacaan register, penguncian penulisan judul, dan validitas template RTF.
+- Menambahkan endpoint dashboard yang dilindungi sesi administrator.
+- Menambahkan validasi file RTF kandidat tanpa menyimpan atau mengganti template produksi.
+- Menampilkan aturan referensi SKPD yang tertanam pada aplikasi dan menyediakan uji pemetaan jabatan.
+- Belum mengaktifkan penyimpanan template versi maupun pengubahan data referensi; tidak ada perubahan pada Spreadsheet produksi.
+
+
 ## v2.4.1 — Fix redirect loop on settings page
 - Menghapus pemaksaan Worker-first untuk `/pengaturan*`.
 - Menghapus rewrite manual `/pengaturan/` menjadi `/pengaturan/index.html` yang memicu redirect bolak-balik pada Cloudflare Static Assets.
