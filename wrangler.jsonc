@@ -7,7 +7,8 @@
     "directory": "./public",
     "binding": "ASSETS",
     "run_worker_first": [
-      "/api/*"
+      "/api/*",
+      "/pengaturan*"
     ]
   },
   "vars": {
@@ -18,5 +19,15 @@
   },
   "observability": {
     "enabled": true
-  }
+  },
+  "ratelimits": [
+    {
+      "name": "ADMIN_LOGIN_LIMITER",
+      "namespace_id": "202612150215",
+      "simple": {
+        "limit": 5,
+        "period": 60
+      }
+    }
+  ]
 }
