@@ -663,3 +663,9 @@ test('Tautan Portal UMUM otomatis memuat tepat satu register yang valid', async 
   assert.match(script, /if \(linkedRegister\) \{\s*fields\.register\.value = linkedRegister;\s*loadRecord\(\);/);
   assert.ok(script.includes('if (fields.register.value.trim() !== register) return;'));
 });
+
+test('Penyesuaian Nota Dinas berada setelah Identifikasi dan sebelum Data Permohonan', async () => {
+  const html = await readFile(new URL('../public/index.html', import.meta.url), 'utf8');
+  const headings = [...html.matchAll(/<h2>([^<]+)<\/h2>/g)].map(match => match[1]);
+  assert.deepEqual(headings, ['Identifikasi Permohonan', 'Penyesuaian Nota Dinas', 'Data Permohonan', 'Tujuan Pimpinan', 'Pratinjau Informasi']);
+});

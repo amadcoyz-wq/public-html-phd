@@ -1,5 +1,9 @@
 # Changelog
 
+## Urutan panel Cetak Nota Dinas
+- Memindahkan Penyesuaian Nota Dinas tepat setelah Identifikasi Permohonan, sebelum Data Permohonan.
+- Mempertahankan seluruh ID, input, format klasik, dan logika aplikasi.
+
 ## Integrasi register Portal UMUM PHD
 - Tautan `?register=442` mengisi dan memuat register secara otomatis tanpa mengubah data Spreadsheet.
 - Parameter harus berupa satu nomor positif; akses biasa tanpa parameter tetap sama.
