@@ -174,7 +174,7 @@ Google Sheets API tidak menyediakan compare-and-swap atomik untuk operasi nilai 
 - Surat Keputusan Bupati → `Keputusan Bupati Kabupaten Hulu Sungai Tengah`.
 - Surat Keputusan Sekretaris Daerah → `Keputusan Sekretaris Daerah Kab. HST`.
 
-Satu placeholder `#JENIS_PHD` digunakan pada template.
+Untuk isi dokumen digunakan `#JENIS_PHD` dengan redaksi di atas. Untuk Perihal digunakan `#JENIS_PHD_PERIHAL`: Bupati → `Keputusan Bupati Hulu Sungai Tengah`; Sekretaris Daerah → `Keputusan Sekretaris Daerah Kab. HST`. Template lama di KV tetap didukung: token jenis PHD terakhir sebelum `#TENTANG` dipakai sebagai Perihal jika token khusus tidak tersedia. Singkatan PPTK tetap huruf kapital pada hasil format judul.
 
 ## Belum termasuk
 

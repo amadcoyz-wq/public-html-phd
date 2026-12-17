@@ -412,7 +412,8 @@ test('pemetaan jenis PHD sesuai redaksi yang disepakati', () => {
 test('template RTF terbaru memiliki seluruh placeholder wajib dan struktur seimbang', () => {
   const result = __test.inspectRtf(template);
   assert.equal(result.valid, true, result.errors.join(' '));
-  assert.equal(result.counts['#JENIS_PHD'], 6);
+  assert.equal(result.counts['#JENIS_PHD'], 5);
+  assert.equal(result.counts['#JENIS_PHD_PERIHAL'], 1);
   assert.equal(result.counts['#TUJUAN_PIMPINAN'], 2);
 });
 
@@ -431,7 +432,7 @@ test('mesin RTF mengganti seluruh placeholder dan mempertahankan struktur', () =
   assert.equal((rendered.match(/\{\\f1\\fs24 /gu) || []).length, expectedFormattedValues);
   assert.match(rendered, /\{\\f1\\fs24 Kepala Dinas Pendidikan\}/u);
   assert.match(rendered, /\{\\f1\\fs24 Keputusan Bupati Kabupaten Hulu Sungai Tengah\}/u);
-  assert.equal(/#(?:TUJUAN_PIMPINAN|JENIS_PHD|TENTANG|Tanggal_Bag_Hukum|No_Surat_Bag_Hukum|Tanggal_Surat_Masuk|No_Surat_Masuk)/u.test(rendered), false);
+  assert.equal(/#(?:TUJUAN_PIMPINAN|JENIS_PHD(?:_PERIHAL)?|TENTANG|Tanggal_Bag_Hukum|No_Surat_Bag_Hukum|Tanggal_Surat_Masuk|No_Surat_Masuk)/u.test(rendered), false);
   assert.match(rendered, /Keputusan Bupati Kabupaten Hulu Sungai Tengah/u);
   assert.ok(rendered.includes('Pengujian \\{RTF\\}'));
 });
@@ -582,4 +583,35 @@ test('pembuatan RTF tetap publik dan menerima judul sementara tanpa menyimpan ke
   assert.ok(rendered.includes('Judul Sementara Untuk Dicetak'));
   assert.equal(__test.hasBalancedRtfGroups(rendered), true);
   assert.equal(calls.filter(call => call.method === 'PUT').length, 0);
+});
+
+
+test('Perihal Bupati dan Sekda sesuai redaksi, termasuk template KV lama', () => {
+  const legacy = template.replace('#JENIS_PHD_PERIHAL', '#JENIS_PHD');
+  assert.equal(__test.inspectRtf(legacy).valid, true);
+  const common = {
+    tujuan_pimpinan: 'Kepala Dinas Pendidikan',
+    tentang: 'PENETAPAN PEJABAT PELAKSANA TEKNIS KEGIATAN (PPTK) DAN APBD',
+    tanggal_bag_hukum: '17 Desember 2026',
+    nomor_surat_bag_hukum: 'UJI-RTF/001',
+    tanggal_surat_masuk: '5 Januari 2026',
+    nomor_surat_masuk: '050/01-ND/RENKEU/2026'
+  };
+  for (const source of [template, legacy]) {
+    const bupati = __test.renderRtf(source, {...common, jenis_phd: 'SURAT KEPUTUSAN BUPATI'});
+    assert.equal(bupati.match(/Keputusan Bupati Hulu Sungai Tengah/g)?.length, 1);
+    assert.equal(bupati.match(/Keputusan Bupati Kabupaten Hulu Sungai Tengah/g)?.length, 5);
+    assert.ok(bupati.includes('(PPTK) Dan APBD'));
+    assert.equal(bupati.includes('Pptk'), false);
+    const sekda = __test.renderRtf(source, {...common, jenis_phd: 'SURAT KEPUTUSAN SEKRETARIS DAERAH'});
+    assert.equal(sekda.match(/Keputusan Sekretaris Daerah Kab\. HST/g)?.length, 6);
+    assert.equal(/#JENIS_PHD/u.test(sekda), false);
+  }
+});
+
+test('placeholder Perihal tidak dihitung sebagai placeholder isi dan unknown tetap ditolak', () => {
+  const invalid = template.replaceAll(/#JENIS_PHD(?!_PERIHAL)/g, '#JENIS_PHD_PERIHAL');
+  assert.equal(__test.inspectRtf(invalid).valid, false);
+  assert.ok(__test.inspectRtf(invalid).missingPlaceholders.includes('#JENIS_PHD'));
+  assert.ok(__test.inspectRtf(template.replace('#JENIS_PHD_PERIHAL', '#JENIS_PHD_TYPO')).unknownPlaceholders.includes('#JENIS_PHD_TYPO'));
 });

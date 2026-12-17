@@ -1,5 +1,11 @@
 # Changelog
 
+## Patch RTF — Perihal dan singkatan PPTK
+- Memisahkan redaksi Perihal Bupati dari redaksi pada isi Nota Dinas; Sekda tidak berubah.
+- Menambahkan `#JENIS_PHD_PERIHAL` di template bawaan dan kompatibilitas template lama pada Workers KV.
+- Mempertahankan kapitalisasi PPTK dan memperketat hitungan placeholder yang memiliki awalan sama.
+- Pengujian lokal: 34 PASS, 0 FAIL; dua hasil simulasi masing-masing satu halaman di LibreOffice.
+
 ## v2.6.1 — Migrasi penyimpanan template ke Workers KV Free
 - Mengganti backend versi template dari R2 ke Cloudflare Workers KV.
 - Binding KV: `TEMPLATES_KV`; namespace yang disarankan: `ADMIN_PHD_TEMPLATES`.

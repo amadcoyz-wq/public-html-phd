@@ -2,6 +2,8 @@ const REQUIRED_PLACEHOLDERS = [
   '#TUJUAN_PIMPINAN', '#JENIS_PHD', '#TENTANG', '#Tanggal_Bag_Hukum',
   '#No_Surat_Bag_Hukum', '#Tanggal_Surat_Masuk', '#No_Surat_Masuk'
 ];
+const PERIHAL_PLACEHOLDER = '#JENIS_PHD_PERIHAL';
+const PLACEHOLDER_PATTERN = /#[A-Za-z][A-Za-z0-9_]*/gu;
 const MAX_TEMPLATE_BYTES = 10_000_000;
 const MAX_FIELD_LENGTH = 10_000;
 const TOKEN_TTL_SECONDS = 20 * 60;
@@ -39,7 +41,7 @@ function toTitleCase(value) {
   const text = cleanString(value).replace(/\s+/gu, ' ').toLocaleLowerCase('id-ID');
   const titled = text.replace(/(^|[^\p{L}\p{N}])([\p{L}\p{N}])/gu, (_, separator, character) => separator + character.toLocaleUpperCase('id-ID'));
   // Preserve common Indonesian government abbreviations used in legal-product titles.
-  return titled.replace(/\b(APBD|APBN|ASN|BLUD|BUMD|BUMN|DPRD|KORPRI|NIP|NIK|NPWP|OPD|PHD|PNS|PPPK|POLRI|RTF|RSUD|SKPD|SOP|SPJ|SPM|TNI|TPP|UUD)\b/giu, match => match.toLocaleUpperCase('id-ID'));
+  return titled.replace(/\b(APBD|APBN|ASN|BLUD|BUMD|BUMN|DPRD|KORPRI|NIP|NIK|NPWP|OPD|PHD|PNS|PPPK|PPTK|POLRI|RTF|RSUD|SKPD|SOP|SPJ|SPM|TNI|TPP|UUD)\b/giu, match => match.toLocaleUpperCase('id-ID'));
 }
 
 function toDocumentText(jenis) {
@@ -48,10 +50,17 @@ function toDocumentText(jenis) {
     return 'Keputusan Sekretaris Daerah Kab. HST';
   }
   if (/^(?:surat\s+)?(?:keputusan|sk)\s+bupati$/u.test(value)) {
-    // Exact wording requested for the Bupati decree.
+    // Preserve the existing wording in the body of the Nota Dinas.
     return 'Keputusan Bupati Kabupaten Hulu Sungai Tengah';
   }
   throw new Error('Jenis PHD tidak dikenali. Nilai yang didukung: Surat Keputusan Bupati atau Surat Keputusan Sekretaris Daerah.');
+}
+
+function toPerihalDocumentText(jenis) {
+  const documentText = toDocumentText(jenis);
+  return documentText === 'Keputusan Bupati Kabupaten Hulu Sungai Tengah'
+    ? 'Keputusan Bupati Hulu Sungai Tengah'
+    : documentText;
 }
 
 function parseDateToIso(value) {
@@ -167,10 +176,12 @@ function inspectRtf(rtf) {
   if (new TextEncoder().encode(rtf).length > MAX_TEMPLATE_BYTES) errors.push('Ukuran template melebihi batas 10 MB.');
   const balanced = hasBalancedRtfGroups(rtf);
   if (!balanced) errors.push('Struktur kurung kurawal RTF tidak seimbang.');
-  const counts = Object.fromEntries(REQUIRED_PLACEHOLDERS.map(p => [p, rtf.split(p).length - 1]));
-  const missing = Object.entries(counts).filter(([, count]) => count === 0).map(([p]) => p);
-  const found = [...new Set([...rtf.matchAll(/#([A-Za-z][A-Za-z0-9_]*)/gu)].map(m => `#${m[1]}`))];
-  const unknown = found.filter(p => !REQUIRED_PLACEHOLDERS.includes(p));
+  const allTokens = [...rtf.matchAll(PLACEHOLDER_PATTERN)].map(match => match[0]);
+  const counts = Object.fromEntries(REQUIRED_PLACEHOLDERS.map(p => [p, allTokens.filter(token => token === p).length]));
+  const missing = REQUIRED_PLACEHOLDERS.filter(p => counts[p] === 0);
+  if (allTokens.includes(PERIHAL_PLACEHOLDER)) counts[PERIHAL_PLACEHOLDER] = allTokens.filter(token => token === PERIHAL_PLACEHOLDER).length;
+  const found = [...new Set(allTokens)];
+  const unknown = found.filter(p => !REQUIRED_PLACEHOLDERS.includes(p) && p !== PERIHAL_PLACEHOLDER);
   if (missing.length) errors.push(`Placeholder wajib belum ditemukan: ${missing.join(', ')}.`);
   if (unknown.length) errors.push(`Ada placeholder yang belum memiliki pemetaan: ${unknown.join(', ')}.`);
   return { valid: errors.length === 0, isRtf, balancedGroups: balanced, missingPlaceholders: missing, unknownPlaceholders: unknown, counts, errors };
@@ -212,16 +223,30 @@ function renderRtf(rtf, data) {
   const replacements = {
     '#TUJUAN_PIMPINAN': String(data.tujuan_pimpinan),
     '#JENIS_PHD': toDocumentText(data.jenis_phd),
+    [PERIHAL_PLACEHOLDER]: toPerihalDocumentText(data.jenis_phd),
     '#TENTANG': toTitleCase(data.tentang),
     '#Tanggal_Bag_Hukum': String(data.tanggal_bag_hukum),
     '#No_Surat_Bag_Hukum': String(data.nomor_surat_bag_hukum),
     '#Tanggal_Surat_Masuk': String(data.tanggal_surat_masuk),
     '#No_Surat_Masuk': String(data.nomor_surat_masuk)
   };
-  const pattern = /#(?:TUJUAN_PIMPINAN|JENIS_PHD|TENTANG|Tanggal_Bag_Hukum|No_Surat_Bag_Hukum|Tanggal_Surat_Masuk|No_Surat_Masuk)/gu;
-  // Only substituted placeholder text becomes Arial 12 pt. The nested RTF group
-  // inherits surrounding bold/underline formatting and restores the template style after each value.
-  const rendered = rtf.replace(pattern, match => `{\\f1\\fs24 ${escapeRtf(replacements[match])}}`);
+  // Older KV templates use #JENIS_PHD in both Perihal and the body.
+  // In these templates the Perihal token is the last #JENIS_PHD before #TENTANG.
+  // Explicit templates need no positional fallback.
+  let legacyPerihalOffset = -1;
+  if (!inspection.counts[PERIHAL_PLACEHOLDER]) {
+    const titleOffset = rtf.indexOf('#TENTANG');
+    for (const match of rtf.matchAll(PLACEHOLDER_PATTERN)) {
+      if (match.index >= titleOffset) break;
+      if (match[0] === '#JENIS_PHD') legacyPerihalOffset = match.index;
+    }
+  }
+  // Only substituted placeholder text becomes Arial 12 pt.
+  // The nested RTF group preserves the surrounding template style.
+  const rendered = rtf.replace(PLACEHOLDER_PATTERN, (match, offset) => {
+    const key = offset === legacyPerihalOffset ? PERIHAL_PLACEHOLDER : match;
+    return '{\\f1\\fs24 ' + escapeRtf(replacements[key]) + '}';
+  });
   const leftover = rendered.match(/#([A-Za-z][A-Za-z0-9_]*)/u);
   if (leftover) throw new Error(`Masih ada placeholder yang belum terganti: ${leftover[0]}`);
   if (!hasBalancedRtfGroups(rendered)) throw new Error('Hasil pemrosesan memiliki struktur RTF yang tidak seimbang.');
