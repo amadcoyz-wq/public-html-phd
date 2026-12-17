@@ -1,5 +1,10 @@
 # Changelog
 
+## UI klasik halaman Cetak Nota Dinas
+- Menerapkan palet abu-abu netral, border bevel, tipografi sistem Tahoma/Segoe UI dan kontrol datar tanpa animasi.
+- Tata letak formulir kiri dan pratinjau kanan pada desktop; satu kolom pada layar kecil.
+- Mempertahankan seluruh ID DOM, JavaScript, endpoint, data, hasil RTF, dan Dashboard Pengaturan Administrator.
+
 ## Penyelarasan UI Dashboard Pengaturan
 - Menyelaraskan palet biru, tipografi, kartu, header, tombol, dan tabel dengan ADMIN WEB Portal UMUM PHD.
 - Panel status sistem di kiri dan menu pengelolaan di kanan pada desktop; bertumpuk di layar kecil.

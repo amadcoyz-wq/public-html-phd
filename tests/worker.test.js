@@ -634,3 +634,19 @@ test('UI pengaturan menyimpan seluruh elemen yang dirujuk JavaScript dan panel m
   assert.ok(html.includes('class="management-pane"'));
   assert.equal(html.includes('Tahap pengembangan v2.5.0'), false);
 });
+
+test('UI cetak klasik mempertahankan ID DOM dan akses pengaturan', async () => {
+  const html = await readFile(new URL('../public/index.html', import.meta.url), 'utf8');
+  const script = await readFile(new URL('../public/assets/app.js', import.meta.url), 'utf8');
+  const css = await readFile(new URL('../public/assets/app.css', import.meta.url), 'utf8');
+  const ids = [...html.matchAll(/\bid="([^"]+)"/g)].map(match => match[1]);
+  assert.equal(new Set(ids).size, ids.length, 'ID DOM harus unik');
+  for (const match of script.matchAll(/\$\('([^']+)'\)/g)) {
+    assert.ok(ids.includes(match[1]), 'Elemen hilang: ' + match[1]);
+  }
+  assert.ok(html.includes('href="/pengaturan/"'));
+  assert.ok(css.includes('Tahoma'));
+  assert.ok(css.includes('#D4D0C8'));
+  assert.ok(css.includes('#F0F0F0'));
+  assert.ok(!/\b(?:animation|transition)\s*:/iu.test(css));
+});
