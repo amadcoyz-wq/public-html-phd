@@ -578,16 +578,6 @@ async function getSheetValues(env, range) {
   return googleSheetsRequest(env, 'GET', `/v4/spreadsheets/${encodeURIComponent(spreadsheetId)}/values/${encodedRange}?${query}`);
 }
 
-async function updateSingleCell(env, range, value) {
-  const spreadsheetId = getSpreadsheetId(env);
-  const encodedRange = encodeURIComponent(range);
-  const query = new URLSearchParams({ valueInputOption: 'RAW', includeValuesInResponse: 'true' });
-  return googleSheetsRequest(env, 'PUT', `/v4/spreadsheets/${encodeURIComponent(spreadsheetId)}/values/${encodedRange}?${query}`, {
-    majorDimension: 'ROWS',
-    values: [[value]]
-  });
-}
-
 async function pingGoogleSheets(env) {
   getSpreadsheetId(env);
   const spreadsheetId = getSpreadsheetId(env);
@@ -611,31 +601,6 @@ async function readPermohonanRows(env) {
   return Array.isArray(result.values) ? result.values : [];
 }
 
-async function saveTitleToColumnG(env, register, rowNumber, oldTitle, newTitle) {
-  if (!Number.isInteger(rowNumber) || rowNumber < 2) throw new Error('Posisi baris register tidak valid. Muat ulang data.');
-
-  // Baca hanya A:G untuk memastikan register dan judul belum berubah sejak lookup.
-  const current = await getSheetValues(env, "'PERMOHONAN KOREKSI'!A2:G");
-  const rows = Array.isArray(current.values) ? current.values : [];
-  const matches = [];
-  rows.forEach((row, index) => {
-    if (cleanString(row[0]) === register) matches.push({ rowNumber: index + 2, row });
-  });
-  if (matches.length !== 1) throw new Error('Register tidak lagi unik pada ADMIN PHD. Perubahan judul dibatalkan.');
-  const match = matches[0];
-  if (match.rowNumber !== rowNumber) throw new Error('Posisi baris register berubah sejak data dimuat. Muat ulang Nomor Register sebelum menyimpan judul.');
-  if (String(match.row[6] ?? '') !== oldTitle) throw new Error('Judul pada ADMIN PHD sudah berubah sejak data dimuat. Muat ulang register sebelum menyimpan perubahan.');
-
-  // Satu-satunya operasi tulis adalah values.update pada satu sel kolom G.
-  const range = `'PERMOHONAN KOREKSI'!G${rowNumber}`;
-  const updated = await updateSingleCell(env, range, newTitle);
-  const returnedValue = updated.updatedData?.values?.[0]?.[0];
-  if (Number(updated.updatedCells) !== 1 || String(returnedValue ?? '') !== newTitle) {
-    throw new Error('Google Sheets belum mengonfirmasi pembaruan satu sel kolom G. Periksa kembali register sebelum mencoba ulang.');
-  }
-  return { updatedRange: updated.updatedRange || range, updatedCells: Number(updated.updatedCells) };
-}
-
 async function readJson(request) {
   const length = Number(request.headers.get('content-length') || 0);
   if (length > 20_000) throw new Error('Ukuran permintaan terlalu besar.');
@@ -655,6 +620,162 @@ function requireReadEnabled(env) {
 }
 
 
+
+const TITLE_HEADERS = {
+  'PERMOHONAN KOREKSI': EXPECTED_PERMOHONAN_HEADER,
+  'SK SELESAI': ['NOMOR REGISTER','NOMOR PRODUK HUKUM','TANGGAL PENETAPAN','JUDUL PRODUK HUKUM','SUDAH DITANDATANGANI'],
+  'BOOKING TANGGAL': ['KODE BOOKING','TANGGAL PERMINTAAN','JENIS PHD','ASAL DINAS','JUDUL PRODUK HUKUM','TANGGAL BOOKING','NOMOR REGISTER','STATUS BOOKING','CATATAN','NOMOR PRODUK HUKUM'],
+  'RIWAYAT PERUBAHAN JUDUL SK': ['WAKTU PERUBAHAN','NOMOR REGISTER','JENIS PHD','NOMOR PRODUK HUKUM','JUDUL LAMA PADA REGISTER','JUDUL LAMA PADA SK SELESAI','JUDUL BARU','JUMLAH BOOKING DIPERBARUI','PETUGAS','ALASAN PERUBAHAN']
+};
+function titleWriteEnabled(env) {
+  return String(env.ALLOW_TITLE_WRITE || '').toLowerCase() === 'true';
+}
+function titleQueue(env) {
+  if (!env.TITLE_REQUESTS) throw new Error('Penyimpanan pengajuan belum tersedia.');
+  return env.TITLE_REQUESTS.get(env.TITLE_REQUESTS.idFromName('admin-phd-title-requests'));
+}
+async function callTitleQueue(env, operation, body = {}) {
+  return titleQueue(env).fetch(new Request('https://internal.invalid/' + operation, {
+    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body)
+  }));
+}
+async function readTitleTable(env, tab, endColumn, headerOnly = false) {
+  const result = await getSheetValues(env, "'" + tab + "'!A1:" + endColumn + (headerOnly ? '1' : ''));
+  const rows = result.values || [];
+  if (TITLE_HEADERS[tab].some((header, i) => cleanString(rows[0]?.[i]).toUpperCase() !== header)) {
+    throw new Error('Struktur kolom ' + tab + ' tidak sesuai; perubahan dihentikan.');
+  }
+  return rows.slice(1).map((row, i) => ({ row: row.map(value => String(value ?? '')), rowNumber: i + 2 }));
+}
+async function buildTitlePlan(env, register) {
+  const [registrations, completed, bookings] = await Promise.all([
+    readTitleTable(env, 'PERMOHONAN KOREKSI', 'G'),
+    readTitleTable(env, 'SK SELESAI', 'E'),
+    readTitleTable(env, 'BOOKING TANGGAL', 'J'),
+    readTitleTable(env, 'RIWAYAT PERUBAHAN JUDUL SK', 'J', true)
+  ]);
+  const regs = registrations.filter(item => cleanString(item.row[0]) === register);
+  const done = completed.filter(item => cleanString(item.row[0]) === register);
+  const booking = bookings.filter(item => cleanString(item.row[6]) === register);
+  if (regs.length !== 1 || done.length > 1) throw new Error('Nomor register tidak unik atau tidak ditemukan. Periksa ADMIN PHD.');
+  const reg = regs[0];
+  if (booking.some(item => normalize(item.row[2]) !== normalize(reg.row[5]) || normalize(item.row[3]) !== normalize(reg.row[2]))) {
+    throw new Error('Identitas booking tidak sesuai dengan register. Periksa melalui ADMIN PHD.');
+  }
+  const target = (tab, item, index) => ({ tab, rowNumber: item.rowNumber, columnIndex: index, oldTitle: item.row[index] ?? '' });
+  return {
+    identity: reg.row.slice(0, 6),
+    oldTitle: reg.row[6] ?? '',
+    completedTitle: done[0]?.row[3] ?? '',
+    productNumber: done[0]?.row[1] ?? '',
+    completed: done.length === 1,
+    targets: [
+      target('PERMOHONAN KOREKSI', reg, 6),
+      ...done.map(item => target('SK SELESAI', item, 3)),
+      ...booking.map(item => target('BOOKING TANGGAL', item, 4))
+    ],
+    relatedIdentity: [...done.map(item => item.row.slice(0, 3)), ...booking.map(item => [item.row[0], item.row[2], item.row[3], item.row[6], item.row[9] ?? ''])]
+  };
+}
+async function applyTitlePlan(env, entry, markWriting) {
+  requireReadEnabled(env);
+  if (!titleWriteEnabled(env)) throw new Error('Persetujuan masih dikunci oleh ALLOW_TITLE_WRITE.');
+  const plan = await buildTitlePlan(env, entry.register);
+  if (JSON.stringify(plan) !== JSON.stringify(entry.plan)) throw new Error('Data register, SK selesai, atau booking telah berubah. Ajukan kembali setelah memuat data terbaru.');
+  const id = encodeURIComponent(getSpreadsheetId(env));
+  const metadata = await googleSheetsRequest(env, 'GET', '/v4/spreadsheets/' + id + '?fields=sheets.properties(sheetId,title)');
+  const ids = new Map((metadata.sheets || []).map(s => [s.properties.title, s.properties.sheetId]));
+  for (const tab of Object.keys(TITLE_HEADERS)) if (!Number.isInteger(ids.get(tab))) throw new Error('Sheet ' + tab + ' tidak ditemukan.');
+  const cell = value => ({ userEnteredValue: typeof value === 'number' ? { numberValue: value } : { stringValue: String(value) } });
+  const requests = plan.targets.map(t => ({
+    updateCells: { start: { sheetId: ids.get(t.tab), rowIndex: t.rowNumber - 1, columnIndex: t.columnIndex },
+      rows: [{ values: [cell(entry.newTitle)] }], fields: 'userEnteredValue' }
+  }));
+  const date = new Intl.DateTimeFormat('id-ID', { timeZone: 'Asia/Makassar', dateStyle: 'short', timeStyle: 'medium' }).format(new Date());
+  const audit = [date, entry.register, plan.identity[5], plan.productNumber, plan.oldTitle, plan.completedTitle, entry.newTitle,
+    plan.targets.filter(t => t.tab === 'BOOKING TANGGAL').length, 'Administrator Public HTML PHD', 'Pengajuan ' + entry.id + ': ' + entry.reason];
+  requests.push({ appendCells: { sheetId: ids.get('RIWAYAT PERUBAHAN JUDUL SK'), rows: [{ values: audit.map(cell) }], fields: 'userEnteredValue' } });
+  // Semua perubahan dan audit dikirim dalam satu batch; jangan ulang otomatis apabila hasil tidak pasti.
+  await markWriting();
+  const result = await googleSheetsRequest(env, 'POST', '/v4/spreadsheets/' + id + ':batchUpdate', { requests });
+  if (!Array.isArray(result.replies) || result.replies.length !== requests.length) throw new Error('Hasil batch belum terkonfirmasi. Periksa Spreadsheet dan riwayat secara manual.');
+  const verified = await buildTitlePlan(env, entry.register);
+  if (verified.targets.length !== plan.targets.length || verified.targets.some((t, i) => t.tab !== plan.targets[i].tab || t.rowNumber !== plan.targets[i].rowNumber || t.oldTitle !== entry.newTitle)) {
+    throw new Error('Verifikasi hasil belum cocok. Periksa Spreadsheet dan riwayat secara manual.');
+  }
+  return { updatedCells: plan.targets.length };
+}
+
+// Satu Durable Object menyimpan antrean secara konsisten dan menserialkan keputusan administrator.
+export class TitleRequestQueue {
+  constructor(ctx, env) { this.storage = ctx.storage; this.env = env; this.tail = Promise.resolve(); }
+  fetch(request) {
+    const operation = this.tail.then(() => this.handle(request));
+    this.tail = operation.catch(() => {});
+    return operation;
+  }
+  async handle(request) {
+    try {
+      const operation = new URL(request.url).pathname;
+      const body = await request.json();
+      if (operation === '/submit') {
+        const duplicate = await this.storage.get('register:' + body.register);
+        if (duplicate) throw new Error('Register ini sudah memiliki pengajuan yang menunggu keputusan atau pemeriksaan.');
+        const plan = await buildTitlePlan(this.env, body.register);
+        if (cleanString(plan.identity[2]) !== body.asalDinas || cleanString(plan.identity[5]) !== body.jenisPhd || cleanString(plan.identity[4]) !== body.nomorSurat || plan.oldTitle !== body.oldTitle || plan.targets[0].rowNumber !== body.rowNumber || plan.oldTitle.trim() === body.newTitle) {
+          throw new Error('Judul tidak berubah atau data sudah berubah. Muat ulang register.');
+        }
+        const id = Date.now().toString(36) + '-' + crypto.randomUUID();
+        const entry = { id, register: body.register, newTitle: body.newTitle, reason: body.reason, plan, createdAt: new Date().toISOString(), status: 'pending' };
+        await this.storage.put({ ['pending:' + id]: entry, ['register:' + body.register]: id });
+        return json({ success: true, id, message: 'Pengajuan diterima. Judul database belum berubah; menunggu keputusan administrator.' });
+      }
+      if (operation === '/list') {
+        const pending = await this.storage.list({ prefix: 'pending:', limit: 100 });
+        const history = await this.storage.list({ prefix: 'history:', reverse: true, limit: 50 });
+        return json({ success: true, pending: Array.from(pending.values()), history: Array.from(history.values()), writeEnabled: titleWriteEnabled(this.env) });
+      }
+      if (operation === '/resolve') {
+        const id = cleanString(body.id);
+        const pendingKey = 'pending:' + id, historyKey = 'history:' + id;
+        const entry = await this.storage.get(pendingKey) || await this.storage.get(historyKey);
+        if (!entry || !['needs_review','processing'].includes(entry.status)) throw new Error('Pengajuan tidak memerlukan pemeriksaan.');
+        if (body.confirmed !== true || await this.storage.get('register:' + entry.register) !== id) throw new Error('Konfirmasi pemeriksaan manual diperlukan.');
+        entry.status = 'reconciled'; entry.reconciledAt = new Date().toISOString();
+        await this.storage.transaction(async txn => {
+          await txn.put(historyKey, entry);
+          await txn.delete(pendingKey);
+          await txn.delete('register:' + entry.register);
+        });
+        return json({ success: true, message: 'Pemeriksaan manual dicatat. Tidak ada perubahan Spreadsheet.' });
+      }
+      if (operation === '/decide') {
+        if (!['approve','reject'].includes(body.decision) || typeof body.id !== 'string') throw new Error('Keputusan tidak valid.');
+        const key = 'pending:' + body.id;
+        const entry = await this.storage.get(key);
+        if (!entry || entry.status !== 'pending') throw new Error('Pengajuan sudah diproses atau tidak ditemukan.');
+        if (body.decision === 'approve' && !titleWriteEnabled(this.env)) throw new Error('Persetujuan masih dikunci oleh ALLOW_TITLE_WRITE.');
+        const decisionAt = new Date().toISOString();
+        if (body.decision === 'approve') {
+          // Jika proses terputus, status processing tidak boleh dicoba ulang otomatis.
+          await this.storage.put(key, { ...entry, status: 'processing', decisionAt });
+          let writing = false;
+          try { entry.result = await applyTitlePlan(this.env, entry, async () => { writing = true; }); entry.status = 'approved'; }
+          catch (error) { entry.status = writing ? 'needs_review' : 'conflict'; entry.error = error.message; }
+        } else { entry.status = 'rejected'; }
+        entry.decisionAt = decisionAt;
+        await this.storage.transaction(async txn => {
+          await txn.put('history:' + entry.id, entry);
+          await txn.delete(key);
+          // Pertahankan kunci jika hasil persetujuan tidak pasti hingga diperiksa manual.
+          if (entry.status !== 'needs_review') await txn.delete('register:' + entry.register);
+        });
+        return json({ success: ['approved','rejected'].includes(entry.status), message: entry.status === 'approved' ? 'Judul tersimpan dan sinkronisasi terverifikasi.' : entry.status === 'rejected' ? 'Pengajuan ditolak. Database tidak berubah.' : entry.error, entry }, ['approved','rejected'].includes(entry.status) ? 200 : 409);
+      }
+      return json({ success: false, message: 'Operasi tidak tersedia.' }, 404);
+    } catch (error) { return json({ success: false, message: error.message }, 400); }
+  }
+}
 
 const TEMPLATE_MANIFEST_KEY = 'templates/manifest.json';
 const TEMPLATE_VERSION_PREFIX = 'templates/versions/';
@@ -949,12 +1070,12 @@ async function getAdminDashboard(request, env, url) {
   }
   return json({
     success: true,
-    version: '2.6.1',
+    version: '2.7.0',
     generatedAt: new Date().toISOString(),
     system: {
       googleSheetsConfigured: googleConfigured,
       readEnabled: String(env.ALLOW_DATA_REGISTER_READ || '').toLowerCase() === 'true',
-      titleWriteEnabled: String(env.ALLOW_TITLE_WRITE || '').toLowerCase() === 'true',
+      titleWriteEnabled: titleWriteEnabled(env), titleRequestsAvailable: Boolean(env.TITLE_REQUESTS),
       templateStorageConfigured: hasTemplateStorage(env)
     },
     template,
@@ -985,6 +1106,9 @@ async function handleAdminManagementRequest(request, env, url) {
   const path = url.pathname;
   const methods = new Map([
     ['/api/admin/dashboard', 'GET'],
+    ['/api/admin/title-requests', 'GET'],
+    ['/api/admin/title-requests/decide', 'POST'],
+    ['/api/admin/title-requests/resolve', 'POST'],
     ['/api/admin/template/history', 'GET'],
     ['/api/admin/template/backup', 'GET'],
     ['/api/admin/template/validate', 'POST'],
@@ -1001,6 +1125,10 @@ async function handleAdminManagementRequest(request, env, url) {
 
   if (path === '/api/admin/dashboard') {
     return getAdminDashboard(request, env, url);
+  }
+
+  if (path === '/api/admin/title-requests') {
+    try { return await callTitleQueue(env, 'list'); } catch (error) { return json({ success: false, message: error.message }, 503); }
   }
 
   if (path === '/api/admin/template/history') {
@@ -1031,6 +1159,10 @@ async function handleAdminManagementRequest(request, env, url) {
   }
 
   if (!verifySameOriginPost(request)) return json({ success: false, message: 'Permintaan lintas situs ditolak.' }, 403);
+
+  if (path === '/api/admin/title-requests/decide' || path === '/api/admin/title-requests/resolve') {
+    try { return await callTitleQueue(env, path.endsWith('/resolve') ? 'resolve' : 'decide', await readJson(request)); } catch (error) { return json({ success: false, message: error.message }, 400); }
+  }
 
   if (path === '/api/admin/template/upload') {
     return uploadTemplateCandidate(env, url, request);
@@ -1096,10 +1228,10 @@ async function apiHandler(request, env, url) {
     return json({
       success: true,
       app: 'Public HTML Nota Dinas',
-      version: '2.6.1',
+      version: '2.7.0',
       googleSheetsConfigured: googleConfigured,
       readEnabled: String(env.ALLOW_DATA_REGISTER_READ || '').toLowerCase() === 'true',
-      titleWriteEnabled: String(env.ALLOW_TITLE_WRITE || '').toLowerCase() === 'true'
+      titleWriteEnabled: titleWriteEnabled(env), titleRequestsAvailable: Boolean(env.TITLE_REQUESTS)
     });
   }
   if (path.startsWith('/api/admin/')) {
@@ -1138,38 +1270,25 @@ async function apiHandler(request, env, url) {
     }
 
     if (path === '/api/register/title') {
-      if (!(await verifyAdminSession(request, env))) {
-        return json({ success: false, message: 'Penyimpanan judul hanya dapat dilakukan administrator. Buka halaman Pengaturan dan masuk terlebih dahulu.' }, 401);
-      }
+      return json({ success: false, message: 'Penyimpanan langsung tidak tersedia. Ajukan perubahan melalui halaman Cetak Nota Dinas.' }, 403);
+    }
+    if (path === '/api/register/title-request') {
+      if (!verifySameOriginPost(request)) return json({ success: false, message: 'Permintaan lintas situs ditolak.' }, 403);
       requireReadEnabled(env);
-      if (String(env.ALLOW_TITLE_WRITE || '').toLowerCase() !== 'true') {
-        throw new Error('Penyimpanan judul masih dikunci. Aktifkan ALLOW_TITLE_WRITE setelah koneksi Google Sheets diuji dan Spreadsheet dibagikan kepada service account.');
-      }
       const register = cleanString(body.register);
       const title = cleanString(body.title);
-      if (!/^[1-9]\d*$/.test(register)) return json({ success: false, message: 'Nomor Register tidak valid. Muat ulang data permohonan.' }, 422);
-      if (!title || title.length > 2000 || title.startsWith('=')) return json({ success: false, message: 'Judul Produk Hukum wajib diisi, maksimal 2.000 karakter, dan tidak boleh diawali tanda rumus.' }, 422);
-      const session = await verifyToken(body.snapshotToken, env.SESSION_SIGNING_SECRET);
-      if (session.register !== register || !session.snapshot || !session.record) throw new Error('Sesi register tidak sesuai. Muat ulang data permohonan.');
-      const snapshot = session.snapshot;
-      const oldTitle = String(snapshot.judulProdukHukum ?? '');
-      if (title === oldTitle.trim()) {
-        const token = await signToken({ ...session, exp: Math.floor(Date.now() / 1000) + TOKEN_TTL_SECONDS }, env.SESSION_SIGNING_SECRET);
-        return json({ success: true, changed: false, message: 'Judul tidak berubah. Tidak ada sel yang diperbarui pada ADMIN PHD.', record: session.record, snapshotToken: token });
+      const reason = cleanString(body.reason);
+      if (!/^[1-9]\d*$/.test(register) || !title || title.length > 2000 || title.startsWith('=') || !reason || reason.length > 500) {
+        return json({ success: false, message: 'Register, judul (maks. 2.000 karakter) dan alasan (maks. 500 karakter) wajib valid.' }, 422);
       }
-      const writeResult = await saveTitleToColumnG(env, register, Number(snapshot.rowNumber), oldTitle, title);
-      const newSnapshot = { ...snapshot, judulProdukHukum: title };
-      const newRecord = { ...session.record, tentang: title };
-      const newToken = await signToken({ register, record: newRecord, snapshot: newSnapshot, exp: Math.floor(Date.now() / 1000) + TOKEN_TTL_SECONDS }, env.SESSION_SIGNING_SECRET);
-      return json({
-        success: true,
-        changed: true,
-        updatedRange: writeResult.updatedRange,
-        updatedCells: writeResult.updatedCells,
-        message: `Judul berhasil diperbarui. Hanya kolom G pada ${writeResult.updatedRange} yang ditulis; kolom lain tidak dikirim atau diubah.`,
-        record: newRecord,
-        snapshotToken: newToken
-      });
+      const session = await verifyToken(body.snapshotToken, env.SESSION_SIGNING_SECRET);
+      if (session.register !== register || !session.snapshot || !session.record) throw new Error('Sesi register tidak sesuai. Muat ulang data.');
+      if (!env.TITLE_REQUEST_LIMITER) return json({ success: false, message: 'Pembatas pengajuan belum tersedia.' }, 503);
+      {
+        const limit = await env.TITLE_REQUEST_LIMITER.limit({ key: request.headers.get('CF-Connecting-IP') || 'unknown' });
+        if (!limit.success) return json({ success: false, message: 'Terlalu banyak pengajuan. Coba lagi nanti.' }, 429);
+      }
+      return await callTitleQueue(env, 'submit', { register, newTitle: title, reason, rowNumber: session.snapshot.rowNumber, oldTitle: session.snapshot.judulProdukHukum, asalDinas: session.record.asal_dinas, jenisPhd: session.record.jenis_phd, nomorSurat: session.record.nomor_surat_masuk });
     }
 
     if (path === '/api/document/rtf') {
@@ -1227,5 +1346,5 @@ export const __test = {
   createAdminSessionToken, verifyAdminSession, passwordMatches, handleAdminAuthRequest,
   hasTemplateStorage, getTemplateManifest, getActiveTemplate, listTemplateVersions, uploadTemplateCandidate, activateTemplateVersion,
   ADMIN_SESSION_COOKIE,
-  getGoogleAccessToken, googleSheetsRequest, pingGoogleSheets, readPermohonanRows, saveTitleToColumnG
+  getGoogleAccessToken, googleSheetsRequest, pingGoogleSheets, readPermohonanRows
 };

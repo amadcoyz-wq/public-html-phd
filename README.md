@@ -1,6 +1,17 @@
-# PUBLIC HTML PHD — Cloudflare Worker v2.6.1
+# PUBLIC HTML PHD — Cloudflare Worker v2.7.0
 
 Public HTML untuk pencetakan Nota Dinas berdasarkan Nomor Register ADMIN PHD. Paket menggunakan JavaScript Cloudflare Workers dan Cloudflare Static Assets. Tidak membutuhkan XAMPP, PHP, atau server lokal.
+
+## Perubahan v2.7.0 — pengajuan judul permanen
+- Semua pengguna dapat mengajukan judul baru dan alasan tanpa login; cetak dengan judul sementara tetap tersedia.
+- Administrator meninjau pengajuan dari menu Pengajuan Judul, lalu menyetujui atau menolak.
+- Antrean disimpan dalam Durable Object SQLite TITLE_REQUESTS; satu pengajuan aktif per register, dengan pembatasan 5 pengajuan per 60 detik per IP.
+- Persetujuan hanya saat ALLOW_TITLE_WRITE=true. Endpoint penyimpanan langsung lama dinonaktifkan.
+- Persetujuan memvalidasi ulang struktur dan snapshot, memperbarui G pada PERMOHONAN KOREKSI, D pada SK SELESAI jika ada, E pada BOOKING TANGGAL terkait, serta menambahkan catatan pada RIWAYAT PERUBAHAN JUDUL SK dalam satu batch atomik.
+- Data ambigu (register duplikat, identitas booking berbeda, atau data berubah) tidak ditulis. Bila hasil batch tidak pasti, administrator harus memeriksa Spreadsheet secara manual dan mencatat penyelesaian sebelum register dapat diajukan kembali.
+- Migrasi Durable Object berjalan saat deploy; pastikan akun memiliki izin yang diperlukan. Konfigurasi versi ini mengaktifkan persetujuan, tetapi akun layanan tetap harus memiliki izin Editor.
+- Uji produksi hanya dengan register uji yang diizinkan. Jangan menyunting atau mengurutkan sheet dari aplikasi lain saat persetujuan dijalankan; Google Sheets tidak menyediakan compare-and-swap pada batch ini.
+- Antrean internal ditinjau 100 pengajuan tertua dan 50 keputusan terakhir. Riwayat judul master tetap tersimpan di spreadsheet.
 
 ## Perubahan v2.6.0
 
@@ -80,7 +91,11 @@ Worker Public HTML terpisah dari Worker ADMIN PHD. Paket ini tidak mengubah repo
 - `GET /api/admin/session` — memeriksa sesi administrator.
 - `POST /api/admin/login` — login Pengaturan hanya dengan password.
 - `POST /api/admin/logout` — mengakhiri sesi administrator.
-- `POST /api/register/title` — memperbarui satu sel kolom G saja; memerlukan sesi administrator dan `ALLOW_TITLE_WRITE=true`.
+- `POST /api/register/title` — dinonaktifkan (403).
+- `POST /api/register/title-request` — mengajukan perubahan tanpa menulis Spreadsheet.
+- `GET /api/admin/title-requests` — antrean pengajuan (administrator).
+- `POST /api/admin/title-requests/decide` — setujui atau tolak (administrator).
+- `POST /api/admin/title-requests/resolve` — catat pemeriksaan manual dan lepaskan pengunci tanpa menulis Spreadsheet.
 - `POST /api/document/rtf` — membuat RTF dari snapshot register; judul sementara boleh dicetak tanpa disimpan ke Spreadsheet.
 - `GET /pengaturan/` — halaman login Pengaturan administrator.
 
@@ -101,10 +116,10 @@ Worker Public HTML terpisah dari Worker ADMIN PHD. Paket ini tidak mengubah repo
 2. Klik Bagikan.
 3. Tambahkan alamat `client_email` dari file JSON service account.
 4. Untuk uji baca awal, berikan izin **Viewer** terlebih dahulu.
-5. Setelah pembacaan berhasil dan sebelum uji simpan judul yang disetujui, ubah izin service account menjadi **Editor**. Izin Editor berlaku pada tingkat file, sedangkan kode Worker membatasi operasi aplikasi ke satu sel kolom G pada tab `PERMOHONAN KOREKSI`.
+5. Setelah pembacaan berhasil dan sebelum uji simpan judul yang disetujui, ubah izin service account menjadi **Editor**. Izin Editor berlaku pada tingkat file, sedangkan kode Worker membatasi operasi aplikasi ke kolom judul pada tiga tab serta append riwayat.
 6. Jangan ubah nama tab, header, urutan kolom, formula, atau data lain.
 
-Catatan keamanan: kode Worker hanya menjalankan operasi tulis `values.update` pada satu sel kolom G di `PERMOHONAN KOREKSI`. Namun, izin Editor Google pada tingkat file memberikan service account hak edit yang lebih luas jika kredensial disalahgunakan. Jaga private key sebagai Cloudflare Secret dan jangan pernah memasukkannya ke source code atau GitHub.
+Catatan keamanan: kode Worker hanya melakukan batch perubahan sel judul terkait dan penambahan riwayat setelah persetujuan. Namun, izin Editor Google pada tingkat file memberikan service account hak edit yang lebih luas jika kredensial disalahgunakan. Jaga private key sebagai Cloudflare Secret dan jangan pernah memasukkannya ke source code atau GitHub.
 
 ### 3. Ambil ID Spreadsheet produksi
 
@@ -119,7 +134,7 @@ Tambahkan Variables:
 - `ADMIN_PHD_SPREADSHEET_ID` — sudah diisi dengan ID Spreadsheet produksi yang diberikan pengguna.
 - `GOOGLE_SERVICE_ACCOUNT_EMAIL` — nilai `client_email` dari JSON service account.
 - `ALLOW_DATA_REGISTER_READ` — `true`.
-- `ALLOW_TITLE_WRITE` — tetap `false` selama uji koneksi dan uji baca.
+- `ALLOW_TITLE_WRITE` — aktifkan untuk persetujuan administrator; ubah ke `false` untuk mengunci persetujuan tanpa menghalangi pengajuan.
 - `APP_TIME_ZONE` — `Asia/Makassar`.
 
 Tambahkan Secrets:
@@ -149,25 +164,13 @@ Jangan gunakan API Key Apps Script pada versi ini. URL deployment Apps Script ya
 3. Uji satu Nomor Register yang memang boleh dilihat. Worker hanya membaca data.
 4. Pastikan data asal dinas, jenis PHD, tanggal surat, nomor surat, dan judul sesuai.
 5. Setelah koneksi dan pembacaan benar, pemilik sistem dapat mengaktifkan `ALLOW_TITLE_WRITE=true` di Cloudflare.
-6. Lakukan uji tulis hanya pada satu register uji yang disetujui.
-7. Periksa Spreadsheet: hanya sel kolom G pada baris register tersebut yang boleh berubah.
+6. Ajukan perubahan pada register uji yang disetujui dan verifikasi Spreadsheet belum berubah.
+7. Masuk Pengaturan, pilih Pengajuan Judul, setujui dan verifikasi kolom judul yang terkait serta riwayat perubahan.
 8. Setelah verifikasi berhasil, uji ulang pembuatan RTF.
 
 ## Perlindungan penulisan judul
 
-Sebelum menulis, Worker:
-
-1. Memverifikasi token sesi AES-GCM yang tidak dapat diubah oleh browser.
-2. Membaca ulang `PERMOHONAN KOREKSI!A2:G`.
-3. Memastikan nomor register hanya muncul satu kali.
-4. Memastikan posisi baris tidak berubah sejak register dimuat.
-5. Memastikan judul lama masih sama dengan snapshot.
-6. Menjalankan satu permintaan `PUT values.update` ke rentang `PERMOHONAN KOREKSI!G{baris}` dengan `valueInputOption=RAW`.
-7. Memastikan Google mengonfirmasi tepat satu sel diperbarui.
-
-Tidak ada permintaan tulis ke kolom A:F atau H:O. Tidak ada pemanggilan `editDataRegister`, `appendRow`, atau perubahan struktur tab.
-
-Google Sheets API tidak menyediakan compare-and-swap atomik untuk operasi nilai sel. Worker melakukan pemeriksaan ulang tepat sebelum menulis dan membatalkan jika data sudah berubah, tetapi hindari mengurutkan atau memindahkan baris Spreadsheet bersamaan dengan proses simpan judul.
+Worker memverifikasi sesi admin saat mengambil keputusan. Antrean diserialkan oleh Durable Object. Snapshot register, SK SELESAI, dan booking terkait diperiksa lagi sebelum batch. Batch hanya memperbarui nilai judul dan menambahkan riwayat; tidak mengubah kolom lain pada baris data. Verifikasi baca ulang dilakukan setelah penulisan. Bila respons tidak pasti, jangan mengulang batch; periksa riwayat dan data lalu gunakan penyelesaian manual. Hindari penyuntingan atau pengurutan serentak pada aplikasi lain selama persetujuan.
 
 ## Jenis PHD dan redaksi
 

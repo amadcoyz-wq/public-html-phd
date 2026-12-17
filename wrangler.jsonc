@@ -13,7 +13,7 @@
   },
   "vars": {
     "ALLOW_DATA_REGISTER_READ": "true",
-    "ALLOW_TITLE_WRITE": "false",
+    "ALLOW_TITLE_WRITE": "true",
     "APP_TIME_ZONE": "Asia/Makassar",
     "ADMIN_PHD_SPREADSHEET_ID": "1yhrRFJBzsmn1P536pMIx1I243erXhealF0mpYijmmXo"
   },
@@ -28,6 +28,14 @@
         "limit": 5,
         "period": 60
       }
+    },
+    {
+      "name": "TITLE_REQUEST_LIMITER",
+      "namespace_id": "202612170101",
+      "simple": {
+        "limit": 5,
+        "period": 60
+      }
     }
   ],
   "kv_namespaces": [
@@ -36,5 +44,21 @@
       "id": "e3ecbe394d5a4ea8bd6d5f9066e84ef4"
     }
   ],
-  "keep_vars": true
+  "keep_vars": true,
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "TITLE_REQUESTS",
+        "class_name": "TitleRequestQueue"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "title-requests-v1",
+      "new_sqlite_classes": [
+        "TitleRequestQueue"
+      ]
+    }
+  ]
 }

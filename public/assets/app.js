@@ -6,7 +6,7 @@
     tanggalMasuk: $('tanggal-masuk'), nomorMasuk: $('nomor-masuk'),
     tujuan: $('tujuan-pimpinan'), judul: $('judul'), tanggalBag: $('tanggal-bag'), nomorBag: $('nomor-bag')
   };
-  const state = { record: null, snapshotToken: '', skpd: [], suggestionIndex: -1, adminAuthenticated: false, titleWriteEnabled: false };
+  const state = { record: null, snapshotToken: '', skpd: [], suggestionIndex: -1, titleRequestsAvailable: false };
 
   function norm(value) { return String(value || '').trim().replace(/\s+/gu, ' ').toLocaleLowerCase('id-ID'); }
   function status(id, message, error = false) {
@@ -15,7 +15,7 @@
   function setRecordEnabled(enabled) {
     [fields.asal, fields.tujuan, fields.judul, fields.tanggalBag, fields.nomorBag,
       $('refresh-preview'), $('generate-document')].forEach(el => { el.disabled = !enabled; });
-    $('save-title').disabled = !enabled || !state.adminAuthenticated || !state.titleWriteEnabled;
+    $('save-title').disabled = !enabled || !state.titleRequestsAvailable;
   }
   async function post(path, payload = {}) {
     const response = await fetch(path, {
@@ -106,27 +106,11 @@
   }
   async function checkAdminAccess() {
     try {
-      const [sessionResponse, healthResponse] = await Promise.all([
-        fetch('/api/admin/session', { credentials: 'same-origin', cache: 'no-store' }),
-        fetch('/api/health', { credentials: 'same-origin', cache: 'no-store' })
-      ]);
-      const session = sessionResponse.ok ? await sessionResponse.json() : {};
-      const health = healthResponse.ok ? await healthResponse.json() : {};
-      state.adminAuthenticated = sessionResponse.ok && session.authenticated === true;
-      state.titleWriteEnabled = health.titleWriteEnabled === true;
+      const response = await fetch('/api/health', { credentials: 'same-origin', cache: 'no-store' });
+      const health = await response.json();
+      state.titleRequestsAvailable = response.ok && health.titleRequestsAvailable === true;
       if (state.record) setRecordEnabled(true);
-      if (!state.adminAuthenticated) {
-        status('title-status', 'Judul dapat diedit untuk dokumen ini. Penyimpanan permanen hanya tersedia setelah login melalui Pengaturan.');
-      } else if (!state.titleWriteEnabled) {
-        status('title-status', 'Sesi administrator aktif, tetapi penyimpanan judul masih dikunci pada konfigurasi Worker.');
-      } else {
-        status('title-status', 'Sesi administrator aktif. Penyimpanan judul permanen tersedia.');
-      }
-    } catch {
-      state.adminAuthenticated = false;
-      state.titleWriteEnabled = false;
-      if (state.record) setRecordEnabled(true);
-    }
+    } catch { state.titleRequestsAvailable = false; if (state.record) setRecordEnabled(true); }
   }
 
   async function testConnection() {
@@ -165,19 +149,22 @@
     finally { button.disabled = false; }
   }
   async function saveTitle() {
-    if (!state.adminAuthenticated) { status('title-status', 'Penyimpanan judul hanya tersedia untuk administrator. Buka Pengaturan dan masuk terlebih dahulu.', true); return; }
-    if (!state.titleWriteEnabled) { status('title-status', 'Penyimpanan judul masih dikunci pada konfigurasi Worker.', true); return; }
-    if (!state.record || state.record.register !== fields.register.value.trim()) { status('title-status', 'Muat data permohonan terlebih dahulu.', true); return; }
+    if (!state.titleRequestsAvailable || !state.record || state.record.register !== fields.register.value.trim()) {
+      status('title-status', 'Muat data permohonan terlebih dahulu.', true); return;
+    }
     const title = fields.judul.value.trim();
-    if (!title) { status('title-status', 'Judul Produk Hukum wajib diisi.', true); return; }
-    const button = $('save-title'); button.disabled = true; status('title-status', 'Menyimpan perubahan judul ke ADMIN PHD…');
+    if (!title || title === state.record.tentang.trim()) { status('title-status', 'Judul belum berubah.', true); return; }
+    const reason = window.prompt('Alasan perubahan judul (maksimal 500 karakter):');
+    if (reason === null) return;
+    if (!reason.trim() || reason.length > 500) { status('title-status', 'Alasan wajib diisi, maksimal 500 karakter.', true); return; }
+    if (!window.confirm('Ajukan perubahan register ' + state.record.register + '? Judul database baru berubah setelah persetujuan administrator.')) return;
+    const button = $('save-title'); button.disabled = true;
+    status('title-status', 'Mengirim pengajuan perubahan…');
     try {
-      const result = await post('/api/register/title', { register: state.record.register, title, snapshotToken: state.snapshotToken });
-      state.record = result.record; state.snapshotToken = result.snapshotToken;
-      fields.judul.value = result.record.tentang; updatePreview();
-      status('title-status', result.message || 'Judul berhasil disimpan ke ADMIN PHD.');
+      const result = await post('/api/register/title-request', { register: state.record.register, title, reason, snapshotToken: state.snapshotToken });
+      status('title-status', result.message + ' ID: ' + result.id);
     } catch (error) { status('title-status', error.message, true); }
-    finally { button.disabled = false; }
+    finally { setRecordEnabled(Boolean(state.record)); }
   }
   async function generateDocument(event) {
     event.preventDefault();

@@ -48,7 +48,7 @@
           <div class="status-grid">
             <article class="status-card"><span>Google Sheets</span><strong id="dashboard-sheets">Memeriksa…</strong><small>Koneksi konfigurasi ADMIN PHD</small></article>
             <article class="status-card"><span>Pembacaan register</span><strong id="dashboard-read">Memeriksa…</strong><small>ALLOW_DATA_REGISTER_READ</small></article>
-            <article class="status-card"><span>Simpan judul permanen</span><strong id="dashboard-write">Memeriksa…</strong><small>ALLOW_TITLE_WRITE</small></article>
+            <article class="status-card"><span>Simpan judul permanen</span><strong id="dashboard-write">Memeriksa…</strong><small>ALLOW_TITLE_WRITE · persetujuan admin</small></article>
             <article class="status-card"><span>Template RTF</span><strong id="dashboard-template">Memeriksa…</strong><small>Template aktif</small></article>
             <article class="status-card"><span>Penyimpanan KV</span><strong id="dashboard-storage">Memeriksa…</strong><small>Riwayat dan backup template</small></article>
           </div>
@@ -57,6 +57,7 @@
         <div class="management-pane">
       <nav class="dashboard-tabs" aria-label="Menu pengaturan" role="tablist">
         <button type="button" class="dashboard-tab active" data-dashboard-tab="overview" role="tab" id="tab-overview" aria-controls="panel-overview" aria-selected="true">Ringkasan</button>
+        <button type="button" class="dashboard-tab" data-dashboard-tab="titles" role="tab" id="tab-titles" aria-controls="panel-titles" aria-selected="false">Pengajuan Judul</button>
         <button type="button" class="dashboard-tab" data-dashboard-tab="template" role="tab" id="tab-template" aria-controls="panel-template" aria-selected="false">Template RTF</button>
         <button type="button" class="dashboard-tab" data-dashboard-tab="skpd" role="tab" id="tab-skpd" aria-controls="panel-skpd" aria-selected="false">Referensi SKPD</button>
         <button type="button" class="dashboard-tab" data-dashboard-tab="jabatan" role="tab" id="tab-jabatan" aria-controls="panel-jabatan" aria-selected="false">Pemetaan Jabatan</button>
@@ -65,12 +66,20 @@
       <section class="dashboard-view" data-dashboard-panel="overview" role="tabpanel" id="panel-overview" aria-labelledby="tab-overview">
         <div class="section-heading"><h2>Pengelolaan aplikasi</h2></div>
         <div class="module-grid">
+          <button type="button" class="module-card" data-open-panel="titles"><strong>Pengajuan Judul</strong><small>Periksa, setujui, atau tolak perubahan judul dari pengguna.</small><span class="module-link">Buka modul →</span></button>
           <button type="button" class="module-card" data-open-panel="template"><strong>Template RTF</strong><small>Validasi, simpan, aktifkan, dan pulihkan versi template RTF.</small><span class="module-link">Buka modul →</span></button>
           <button type="button" class="module-card" data-open-panel="skpd"><strong>Referensi SKPD</strong><small>Lihat aturan nama instansi yang sudah tersedia.</small><span class="module-link">Buka modul →</span></button>
           <button type="button" class="module-card" data-open-panel="jabatan"><strong>Pemetaan Jabatan</strong><small>Uji hasil jabatan otomatis dari nama SKPD.</small><span class="module-link">Buka modul →</span></button>
         </div>
       </section>
 
+      <section class="dashboard-view" data-dashboard-panel="titles" role="tabpanel" id="panel-titles" aria-labelledby="tab-titles" hidden>
+        <div class="section-heading"><h2>Pengajuan Perubahan Judul</h2><button id="refresh-title-requests" class="secondary-button" type="button">Perbarui</button></div>
+        <p class="muted-copy">Persetujuan menyinkronkan judul register, SK SELESAI, booking terkait, dan riwayat perubahan. Periksa judul serta alasan sebelum menyetujui.</p>
+        <div id="title-queue-message" class="message" role="status" hidden></div>
+        <div id="title-queue-pending"></div>
+        <div class="detail-card"><strong>Riwayat keputusan (50 terbaru)</strong><div id="title-queue-history"></div></div>
+      </section>
       <section class="dashboard-view" data-dashboard-panel="template" role="tabpanel" id="panel-template" aria-labelledby="tab-template" hidden>
         <div class="section-heading"><div><h2>Pengelolaan Template RTF</h2></div><span id="template-status-badge" class="version-badge">Memeriksa…</span></div>
         <div class="detail-card">
@@ -145,6 +154,6 @@
       </div>
     </section>
   </main>
-  <script src="/assets/settings.js?v=2.6.1" defer></script>
+  <script src="/assets/settings.js?v=2.7.0" defer></script>
 </body>
 </html>

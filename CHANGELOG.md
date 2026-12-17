@@ -1,5 +1,11 @@
 # Changelog
 
+## v2.7.0 — Pengajuan perubahan judul
+- Ajukan perubahan tanpa login; administrator menyetujui atau menolak.
+- Antrean Durable Object SQLite, pembatasan pengajuan, validasi konflik, batch sinkronisasi dan audit.
+- Endpoint simpan langsung dinonaktifkan.
+- Konfigurasi persetujuan diaktifkan; pengujian produksi tetap memerlukan izin Editor dan register uji yang diizinkan.
+
 ## Urutan panel Cetak Nota Dinas
 - Memindahkan Penyesuaian Nota Dinas tepat setelah Identifikasi Permohonan, sebelum Data Permohonan.
 - Mempertahankan seluruh ID, input, format klasik, dan logika aplikasi.

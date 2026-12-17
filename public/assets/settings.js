@@ -103,7 +103,7 @@
     addTableRows('position-rule-rows', data.mappings.special, 'skpd', 'jabatan');
 
     const writeMessage = data.system.titleWriteEnabled
-      ? 'Sesi administrator aktif. Penyimpanan permanen judul tersedia pada konfigurasi Worker.'
+      ? 'Sesi administrator aktif. Penyimpanan permanen judul tersedia hanya melalui persetujuan pengajuan.'
       : 'Sesi administrator aktif. Penyimpanan permanen judul masih dikunci pada konfigurasi Worker.';
     showMessage('session-message', writeMessage, true);
     if (data.system.templateStorageConfigured) {
@@ -145,6 +145,7 @@
     document.querySelectorAll('[data-dashboard-panel]').forEach(panel => {
       panel.hidden = panel.dataset.dashboardPanel !== name;
     });
+    if (name === 'titles') loadTitleRequests();
   }
 
   document.querySelectorAll('[data-dashboard-tab]').forEach(button => {
@@ -161,6 +162,64 @@
     if (Number.isNaN(date.getTime())) return String(value);
     return new Intl.DateTimeFormat('id-ID', { dateStyle: 'medium', timeStyle: 'short' }).format(date);
   }
+
+  async function loadTitleRequests() {
+    try {
+      const response = await fetch('/api/admin/title-requests', { credentials: 'same-origin', cache: 'no-store' });
+      const result = await response.json();
+      if (!response.ok || !result.success) throw new Error(result.message);
+      const pending = $('title-queue-pending'), history = $('title-queue-history');
+      pending.replaceChildren(); history.replaceChildren();
+      if (!result.pending.length) pending.textContent = 'Tidak ada pengajuan yang menunggu.';
+      if (!result.history.length) history.textContent = 'Belum ada keputusan.';
+      for (const [items, container] of [[result.pending, pending], [result.history, history]]) {
+        for (const item of items) {
+          const card = document.createElement('article'); card.className = 'detail-card';
+          const heading = document.createElement('strong');
+          heading.textContent = 'Register ' + item.register + ' · ' + ({ pending:'Menunggu', approved:'Disetujui', rejected:'Ditolak', needs_review:'Perlu pemeriksaan', processing:'Sedang diproses', conflict:'Data berubah / gagal sebelum simpan', reconciled:'Diperiksa manual' }[item.status] || item.status);
+          card.append(heading);
+          for (const [label, value] of [['Tanggal', formatDate(item.createdAt)], ['Asal dinas', item.plan.identity[2]], ['Jenis PHD', item.plan.identity[5]], ['Judul lama', item.plan.oldTitle], ['Judul baru', item.newTitle], ['Alasan', item.reason], ['SK SELESAI', item.plan.completed ? 'Ya — ' + item.plan.completedTitle : 'Tidak tercatat'], ['Booking terkait', item.plan.targets.filter(t => t.tab === 'BOOKING TANGGAL').map(t => 'Baris ' + t.rowNumber + ': ' + t.oldTitle).join(' | ') || 'Tidak ada'], ['ID', item.id], ['Catatan', item.error || '—']]) {
+            const line = document.createElement('p'); line.textContent = label + ': ' + value; card.append(line);
+          }
+          if (item.status === 'pending') {
+            for (const [decision, label] of [['approve','Setujui dan Simpan'], ['reject','Tolak']]) {
+              const button = document.createElement('button'); button.type = 'button';
+              button.className = decision === 'approve' ? 'primary-button' : 'secondary-button';
+              button.textContent = label; button.disabled = decision === 'approve' && !result.writeEnabled;
+              button.addEventListener('click', async () => {
+                if (!window.confirm(label + ' pengajuan register ' + item.register + '?')) return;
+                card.querySelectorAll('button').forEach(b => b.disabled = true);
+                try {
+                  const response = await fetch('/api/admin/title-requests/decide', { method:'POST', credentials:'same-origin', headers:{'content-type':'application/json'}, body:JSON.stringify({ id:item.id, decision }) });
+                  const outcome = await response.json();
+                  showMessage('title-queue-message', outcome.message, outcome.success === true);
+                  await loadTitleRequests();
+                } catch (error) { showMessage('title-queue-message', error.message); }
+              });
+              card.append(button);
+            }
+          }
+          if (['needs_review','processing'].includes(item.status)) {
+            const button = document.createElement('button'); button.type = 'button'; button.className = 'secondary-button';
+            button.textContent = 'Tandai sudah diperiksa';
+            button.addEventListener('click', async () => {
+              if (!window.confirm('Pastikan seluruh judul dan riwayat di Spreadsheet sudah diperiksa secara manual. Lepaskan pengunci register?')) return;
+              button.disabled = true;
+              try {
+                const response = await fetch('/api/admin/title-requests/resolve', {method:'POST',credentials:'same-origin',headers:{'content-type':'application/json'},body:JSON.stringify({id:item.id,confirmed:true})});
+                const outcome = await response.json();
+                showMessage('title-queue-message', outcome.message, outcome.success);
+                await loadTitleRequests();
+              } catch (error) { showMessage('title-queue-message', error.message); button.disabled = false; }
+            });
+            card.append(button);
+          }
+          container.append(card);
+        }
+      }
+    } catch (error) { showMessage('title-queue-message', error.message || 'Pengajuan tidak dapat dimuat.'); }
+  }
+  $('refresh-title-requests').addEventListener('click', loadTitleRequests);
 
   async function loadTemplateHistory() {
     const body = $('template-history-rows');

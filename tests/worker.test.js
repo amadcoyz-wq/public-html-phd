@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import worker, { __test } from '../src/index.js';
+import worker, { __test, TitleRequestQueue } from '../src/index.js';
 
 const template = await readFile(new URL('../public/templates/NOTA_DINAS.rtf', import.meta.url), 'utf8');
 const wranglerConfig = JSON.parse(await readFile(new URL('../wrangler.jsonc', import.meta.url), 'utf8'));
@@ -120,10 +120,10 @@ async function makeGoogleEnv(options = {}) {
 }
 
 
-test('konfigurasi menunjuk Spreadsheet produksi, membatasi login, dan tetap mengunci penulisan judul', () => {
+test('konfigurasi menunjuk Spreadsheet produksi, membatasi login, dan membatasi penulisan judul pada persetujuan', () => {
   assert.equal(wranglerConfig.vars.ADMIN_PHD_SPREADSHEET_ID, '1yhrRFJBzsmn1P536pMIx1I243erXhealF0mpYijmmXo');
   assert.equal(wranglerConfig.vars.ALLOW_DATA_REGISTER_READ, 'true');
-  assert.equal(wranglerConfig.vars.ALLOW_TITLE_WRITE, 'false');
+  assert.equal(wranglerConfig.vars.ALLOW_TITLE_WRITE, 'true');
   assert.equal(wranglerConfig.keep_vars, true);
   assert.deepEqual(wranglerConfig.kv_namespaces, [{ binding: 'TEMPLATES_KV', id: 'e3ecbe394d5a4ea8bd6d5f9066e84ef4' }]);
   assert.deepEqual(wranglerConfig.assets.run_worker_first, ['/api/*']);
@@ -131,6 +131,9 @@ test('konfigurasi menunjuk Spreadsheet produksi, membatasi login, dan tetap meng
   assert.equal(wranglerConfig.ratelimits[0].name, 'ADMIN_LOGIN_LIMITER');
   assert.equal(wranglerConfig.ratelimits[0].simple.limit, 5);
   assert.equal(wranglerConfig.ratelimits[0].simple.period, 60);
+  assert.equal(wranglerConfig.durable_objects.bindings[0].class_name, 'TitleRequestQueue');
+  assert.deepEqual(wranglerConfig.migrations[0].new_sqlite_classes, ['TitleRequestQueue']);
+  assert.equal(wranglerConfig.ratelimits[1].name, 'TITLE_REQUEST_LIMITER');
 });
 
 test('login administrator hanya memakai password dan membuat sesi 8 jam', async () => {
@@ -231,7 +234,7 @@ test('dashboard administrator memuat status sistem, template, dan aturan SKPD se
   const response = await worker.fetch(request('/api/admin/dashboard', undefined, 'GET', { cookie }), env);
   const result = await response.json();
   assert.equal(response.status, 200);
-  assert.equal(result.version, '2.6.1');
+  assert.equal(result.version, '2.7.0');
   assert.equal(result.system.googleSheetsConfigured, true);
   assert.equal(result.system.readEnabled, true);
   assert.equal(result.system.titleWriteEnabled, false);
@@ -491,77 +494,109 @@ test('lookup mengambil register langsung dari Google Sheets dan tidak mengirim f
 });
 
 
-test('penyimpanan judul ditolak jika tidak ada sesi administrator', async () => {
-  const { env, calls } = await makeGoogleEnv({ allowTitleWrite: true });
-  const lookupResponse = await worker.fetch(request('/api/register/lookup', { register: '245' }), env);
-  const lookup = await lookupResponse.json();
-  const response = await worker.fetch(request('/api/register/title', {
-    register: '245', title: 'Judul tanpa autentikasi', snapshotToken: lookup.snapshotToken
-  }), env);
-  assert.equal(response.status, 401);
-  assert.match((await response.json()).message, /hanya dapat dilakukan administrator/u);
-  assert.equal(calls.filter(call => call.method === 'PUT').length, 0);
-});
-
-test('simpan judul hanya memperbarui satu sel kolom G setelah login administrator', async () => {
-  const { env, calls } = await makeGoogleEnv({ allowTitleWrite: true });
-  const cookie = await loginAsAdmin(env);
-  const lookupResponse = await worker.fetch(request('/api/register/lookup', { register: '245' }), env);
-  const lookup = await lookupResponse.json();
-  const saveResponse = await worker.fetch(request('/api/register/title', {
-    register: '245', title: 'Judul terbaru hasil pengujian', snapshotToken: lookup.snapshotToken
-  }, 'POST', { cookie }), env);
-  const saved = await saveResponse.json();
-  assert.equal(saveResponse.status, 200);
-  assert.equal(saved.record.tentang, 'Judul terbaru hasil pengujian');
-  assert.equal(saved.updatedCells, 1);
-  assert.match(decodeURIComponent(saved.updatedRange), /PERMOHONAN KOREKSI'!G2/u);
-  const writes = calls.filter(call => call.method === 'PUT');
-  assert.equal(writes.length, 1);
-  assert.match(decodeURIComponent(new URL(writes[0].url).pathname), /PERMOHONAN KOREKSI'!G2/u);
-  assert.deepEqual(JSON.parse(writes[0].body), { majorDimension: 'ROWS', values: [['Judul terbaru hasil pengujian']] });
-});
-
-test('simpan judul dibatalkan jika judul pada Spreadsheet sudah berubah', async () => {
-  const { env, calls } = await makeGoogleEnv({ allowTitleWrite: true });
-  const cookie = await loginAsAdmin(env);
-  const originalFetch = env.OUTBOUND_FETCH;
-  let registerRangeReads = 0;
-  env.OUTBOUND_FETCH = async (url, init = {}) => {
-    const parsed = new URL(url);
-    const decodedPath = decodeURIComponent(parsed.pathname);
-    if ((init.method || 'GET') === 'GET' && decodedPath.includes("'PERMOHONAN KOREKSI'!A2:G")) {
-      registerRangeReads++;
-      if (registerRangeReads < 2) return originalFetch(url, init);
-      calls.push({ url: String(url), method: 'GET', body: null, headers: init.headers || {} });
-      const changed = [...row]; changed[6] = 'Judul telah berubah di spreadsheet';
-      return new Response(JSON.stringify({ values: [changed.slice(0, 7)] }), { status: 200 });
-    }
-    return originalFetch(url, init);
+function makeQueueStore() {
+  const data = new Map();
+  const storage = {
+    async get(key) { return structuredClone(data.get(key)); },
+    async put(key, value) { for (const [k,v] of typeof key === 'string' ? [[key,value]] : Object.entries(key)) data.set(k, structuredClone(v)); },
+    async delete(key) { data.delete(key); },
+    async list(options) { let keys = [...data.keys()].filter(k=>k.startsWith(options.prefix)).sort(); if(options.reverse) keys.reverse(); return new Map(keys.slice(0,options.limit).map(k=>[k, structuredClone(data.get(k))])); },
+    async transaction(fn) { return fn(storage); }
   };
-  const lookupResponse = await worker.fetch(request('/api/register/lookup', { register: '245' }), env);
-  const lookup = await lookupResponse.json();
-  const response = await worker.fetch(request('/api/register/title', {
-    register: '245', title: 'Judul baru', snapshotToken: lookup.snapshotToken
-  }, 'POST', { cookie }), env);
-  const result = await response.json();
-  assert.equal(response.status, 400);
-  assert.match(result.message, /sudah berubah/u);
-  assert.equal(calls.filter(call => call.method === 'PUT').length, 0);
+  return storage;
+}
+async function queueEnv({ enabled = true, done = true, booking = true } = {}) {
+  const { env, calls } = await makeGoogleEnv({ allowTitleWrite: enabled });
+  const data = {
+    'PERMOHONAN KOREKSI': [header, row.slice(0,7)],
+    'SK SELESAI': [['NOMOR REGISTER','NOMOR PRODUK HUKUM','TANGGAL PENETAPAN','JUDUL PRODUK HUKUM','SUDAH DITANDATANGANI'], ...(done ? [['245','188.4/123','16/12/2026',row[6],'YA']] : [])],
+    'BOOKING TANGGAL': [['KODE BOOKING','TANGGAL PERMINTAAN','JENIS PHD','ASAL DINAS','JUDUL PRODUK HUKUM','TANGGAL BOOKING','NOMOR REGISTER','STATUS BOOKING','CATATAN','NOMOR PRODUK HUKUM'], ...(booking ? [['B1','15/12/2026',row[5],row[2],row[6],'16/12/2026','245','TERPAKAI','','188.4/123']] : [])],
+    'RIWAYAT PERUBAHAN JUDUL SK': [['WAKTU PERUBAHAN','NOMOR REGISTER','JENIS PHD','NOMOR PRODUK HUKUM','JUDUL LAMA PADA REGISTER','JUDUL LAMA PADA SK SELESAI','JUDUL BARU','JUMLAH BOOKING DIPERBARUI','PETUGAS','ALASAN PERUBAHAN']]
+  };
+  const names = Object.keys(data), original = env.OUTBOUND_FETCH;
+  const writes = [];
+  env.OUTBOUND_FETCH = async (url, init={}) => {
+    const path = decodeURIComponent(new URL(url).pathname), method=init.method || 'GET';
+    if (path.endsWith(':batchUpdate') && method === 'POST') {
+      const requests=JSON.parse(init.body).requests; writes.push(requests);
+      for (const req of requests) {
+        if(req.updateCells) { const {start,rows} = req.updateCells; data[names[start.sheetId]][start.rowIndex][start.columnIndex] = rows[0].values[0].userEnteredValue.stringValue; }
+        if(req.appendCells) { data[names[req.appendCells.sheetId]].push(req.appendCells.rows[0].values.map(v=>v.userEnteredValue.stringValue ?? v.userEnteredValue.numberValue)); }
+      }
+      return Response.json({replies:requests.map(()=>({}))});
+    }
+    if (path.endsWith('/spreadsheets/'+spreadsheetId)) return Response.json({sheets:names.map((title,sheetId)=>({properties:{title,sheetId}}))});
+    for(const name of names) if(path.includes("/values/'"+name+"'!")) {
+      const range=path.split('!').pop(); const values=range.startsWith('A2') ? data[name].slice(1) : range.endsWith('1') ? data[name].slice(0,1) : data[name];
+      return Response.json({values});
+    }
+    return original(url,init);
+  };
+  const queue = new TitleRequestQueue({storage:makeQueueStore()},env);
+  env.TITLE_REQUESTS={idFromName:()=>1,get:()=>queue};
+  env.TITLE_REQUEST_LIMITER={limit:async()=>({success:true})};
+  return {env, data, writes, calls};
+}
+async function submitTitle(env, title='Judul baru yang diajukan') {
+  const lookup=await (await worker.fetch(request('/api/register/lookup',{register:'245'}),env)).json();
+  return worker.fetch(request('/api/register/title-request',{register:'245',title,reason:'Koreksi penulisan',snapshotToken:lookup.snapshotToken}),env);
+}
+async function decide(env,id,decision,cookie) {
+  return worker.fetch(request('/api/admin/title-requests/decide',{id,decision},'POST',cookie ? {cookie} : {}),env);
+}
+test('pengajuan publik tidak menulis Spreadsheet dan direct write ditutup',async()=>{
+  const {env,writes}=await queueEnv();
+  const response=await submitTitle(env); assert.equal(response.status,200);
+  const entry=await response.json(); assert.ok(entry.id); assert.equal(writes.length,0);
+  assert.equal((await decide(env,entry.id,'approve')).status,401);
+  const cookie=await loginAsAdmin(env);
+  assert.equal((await worker.fetch(request('/api/register/title',{},'POST',{cookie}),env)).status,403);
+  assert.equal((await submitTitle(env)).status,400);
+  assert.equal(writes.length,0);
 });
-
-test('penulisan judul tetap terkunci secara default meskipun administrator sudah login', async () => {
-  const { env } = await makeGoogleEnv();
-  const cookie = await loginAsAdmin(env);
-  const lookupResponse = await worker.fetch(request('/api/register/lookup', { register: '245' }), env);
-  const lookup = await lookupResponse.json();
-  const response = await worker.fetch(request('/api/register/title', {
-    register: '245', title: 'Judul baru', snapshotToken: lookup.snapshotToken
-  }, 'POST', { cookie }), env);
-  const result = await response.json();
-  assert.equal(response.status, 400);
-  assert.equal(result.success, false);
-  assert.match(result.message, /masih dikunci/u);
+test('administrator menyetujui satu batch judul register, SK SELESAI, booking, dan audit',async()=>{
+  const {env,data,writes}=await queueEnv();
+  const entry=await (await submitTitle(env)).json(); assert.ok(entry.id);
+  const cookie=await loginAsAdmin(env);
+  const res=await decide(env,entry.id,'approve',cookie); const result=await res.json(); assert.equal(res.status,200,result.message);
+  assert.equal(writes.length,1);
+  assert.deepEqual(writes[0].slice(0,3).map(r=>r.updateCells.start.columnIndex),[6,3,4]);
+  assert.equal(data['PERMOHONAN KOREKSI'][1][6],'Judul baru yang diajukan');
+  assert.equal(data['SK SELESAI'][1][3],'Judul baru yang diajukan');
+  assert.equal(data['BOOKING TANGGAL'][1][4],'Judul baru yang diajukan');
+  assert.equal(data['RIWAYAT PERUBAHAN JUDUL SK'][1][6],'Judul baru yang diajukan');
+  assert.equal((await decide(env,entry.id,'approve',cookie)).status,400);
+  assert.equal(writes.length,1);
+});
+test('tanpa SK selesai dan booking hanya register dan audit ditulis',async()=>{
+  const {env,writes}=await queueEnv({done:false,booking:false});
+  const entry=await (await submitTitle(env)).json();
+  const cookie=await loginAsAdmin(env);
+  const res=await decide(env,entry.id,'approve',cookie);assert.equal(res.status,200);
+  assert.equal(writes[0].length,2);
+});
+test('penolakan tidak menulis Spreadsheet',async()=>{
+  const {env,writes}=await queueEnv();
+  const entry=await (await submitTitle(env)).json();
+  const cookie=await loginAsAdmin(env);
+  assert.equal((await decide(env,entry.id,'reject',cookie)).status,200);
+  assert.equal(writes.length,0);
+});
+test('judul yang berubah setelah pengajuan membatalkan batch',async()=>{
+  const {env,data,writes}=await queueEnv();
+  const entry=await (await submitTitle(env)).json();
+  data['SK SELESAI'][1][3]='Judul berubah';
+  const cookie=await loginAsAdmin(env);
+  assert.equal((await decide(env,entry.id,'approve',cookie)).status,409);
+  assert.equal(writes.length,0);
+});
+test('ALLOW_TITLE_WRITE false tetap menerima pengajuan tetapi menolak persetujuan',async()=>{
+  const {env,writes}=await queueEnv({enabled:false});
+  const entry=await (await submitTitle(env)).json();assert.ok(entry.id);
+  const cookie=await loginAsAdmin(env);
+  const res=await decide(env,entry.id,'approve',cookie);assert.equal(res.status,400);
+  assert.match((await res.json()).message,/dikunci/);
+  assert.equal(writes.length,0);
 });
 
 test('pembuatan RTF tetap publik dan menerima judul sementara tanpa menyimpan ke Spreadsheet', async () => {
