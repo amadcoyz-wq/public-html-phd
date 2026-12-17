@@ -172,12 +172,12 @@
       const d = document.createElement('dialog');
       d.style.cssText = 'border:none;border-radius:12px;padding:20px;max-width:420px;width:90%;box-shadow:0 12px 32px rgba(0,0,0,.25);font-family:inherit';
       d.innerHTML = `<form>
-        <h3 style="margin:0 0 8px;font-size:16px"></h3>
+        <div style="font-size:44px;line-height:1;margin-bottom:8px;text-align:center">⚠️👀</div><h3 style="margin:0 0 8px;font-size:16px;color:#991b1b;text-align:center"></h3>
         <p style="margin:0 0 12px;font-size:14px"></p>
-        ${withInput ? '<input maxlength="500" style="width:100%;box-sizing:border-box;padding:8px 10px;border:1px solid #0b57d0;border-radius:6px;margin-bottom:14px">' : ''}
+        ${withInput ? '<input maxlength="500" style="width:100%;box-sizing:border-box;padding:8px 10px;border:2px solid #dc2626;border-radius:6px;margin-bottom:14px">' : ''}
         <div style="display:flex;justify-content:flex-end;gap:8px">
           <button type="button" data-cancel style="border:1px solid #ccc;background:#fff;padding:7px 14px;border-radius:6px;cursor:pointer">Batal</button>
-          <button type="submit" style="background:#0b57d0;color:#fff;border:none;padding:7px 16px;border-radius:6px;cursor:pointer">OK</button>
+          <button type="submit" style="background:#dc2626;color:#fff;border:none;padding:7px 16px;border-radius:6px;cursor:pointer">OK</button>
         </div></form>`;
       d.querySelector('h3').textContent = title;
       d.querySelector('p').textContent = message;
