@@ -1,5 +1,10 @@
 # Changelog
 
+## Integrasi register Portal UMUM PHD
+- Tautan `?register=442` mengisi dan memuat register secara otomatis tanpa mengubah data Spreadsheet.
+- Parameter harus berupa satu nomor positif; akses biasa tanpa parameter tetap sama.
+- Menjaga agar respons pemuatan lama tidak mengisi form bila nomor register sudah berubah.
+
 ## UI klasik halaman Cetak Nota Dinas
 - Menerapkan palet abu-abu netral, border bevel, tipografi sistem Tahoma/Segoe UI dan kontrol datar tanpa animasi.
 - Tata letak formulir kiri dan pratinjau kanan pada desktop; satu kolom pada layar kecil.

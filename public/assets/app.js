@@ -136,6 +136,12 @@
     catch (error) { status('global-status', error.message, true); }
     finally { button.disabled = false; }
   }
+  // Only accept a single numeric register from a Portal UMUM PHD deep link.
+  function getLinkedRegister(search) {
+    const registers = new URLSearchParams(search).getAll('register');
+    return registers.length === 1 && /^[1-9]\d{0,39}$/.test(registers[0]) ? registers[0] : '';
+  }
+
   async function loadRecord() {
     const register = fields.register.value.trim();
     if (!/^[1-9]\d*$/.test(register)) { status('load-status', 'Masukkan Nomor Register berupa angka sesuai kolom A ADMIN PHD.', true); return; }
@@ -143,6 +149,7 @@
     status('load-status', `Mengambil Nomor Register ${register} dari ADMIN PHD…`);
     try {
       const result = await post('/api/register/lookup', { register });
+      if (fields.register.value.trim() !== register) return;
       state.record = result.record; state.snapshotToken = result.snapshotToken;
       fields.register.value = result.record.register;
       fields.asal.value = result.record.asal_dinas;
@@ -154,7 +161,7 @@
       status('load-status', `Register ${result.record.register} berhasil dimuat dari ADMIN PHD.`);
       status('title-status', 'Judul awal dimuat dari kolom G ADMIN PHD.');
       status('document-status', 'Periksa data, lalu isi tanggal dan nomor Surat Bagian Hukum.');
-    } catch (error) { status('load-status', error.message, true); }
+    } catch (error) { if (fields.register.value.trim() === register) status('load-status', error.message, true); }
     finally { button.disabled = false; }
   }
   async function saveTitle() {
@@ -199,7 +206,7 @@
   $('load-record').addEventListener('click', loadRecord);
   $('test-connection').addEventListener('click', testConnection);
   fields.register.addEventListener('keydown', event => { if (event.key === 'Enter') { event.preventDefault(); loadRecord(); } });
-  fields.register.addEventListener('input', () => { state.record = null; state.snapshotToken = ''; setRecordEnabled(false); $('loaded-register').value = ''; });
+  fields.register.addEventListener('input', () => { state.record = null; state.snapshotToken = ''; setRecordEnabled(false); $('loaded-register').value = ''; status('load-status', 'Nomor register berubah. Muat Data Permohonan untuk melanjutkan.'); });
   fields.asal.addEventListener('input', () => { renderSuggestions(); updateLeaderFromSkpd(); });
   fields.asal.addEventListener('focus', renderSuggestions);
   fields.asal.addEventListener('keydown', event => {
@@ -220,6 +227,14 @@
   });
   checkAdminAccess();
   window.addEventListener('focus', checkAdminAccess);
+  const linkedRegister = getLinkedRegister(window.location.search);
+  if (linkedRegister) {
+    fields.register.value = linkedRegister;
+    loadRecord();
+  } else if (new URLSearchParams(window.location.search).has('register')) {
+    status('load-status', 'Nomor register pada tautan tidak valid. Masukkan nomor register secara manual.', true);
+  }
+
   fetch('/skpd.json').then(r => r.json()).then(list => { state.skpd = Array.isArray(list) ? list : []; }).catch(() => { status('global-status', 'Daftar referensi SKPD gagal dimuat.', true); });
   fetch('/api/health').then(r => r.json()).then(info => {
     if (!info.googleSheetsConfigured) status('global-status', 'Aplikasi terbuka. Kredensial Google Sheets dan ID Spreadsheet ADMIN PHD belum dikonfigurasi pada Cloudflare Worker.');

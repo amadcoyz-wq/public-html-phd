@@ -650,3 +650,16 @@ test('UI cetak klasik mempertahankan ID DOM dan akses pengaturan', async () => {
   assert.ok(css.includes('#F0F0F0'));
   assert.ok(!/\b(?:animation|transition)\s*:/iu.test(css));
 });
+
+test('Tautan Portal UMUM otomatis memuat tepat satu register yang valid', async () => {
+  const script = await readFile(new URL('../public/assets/app.js', import.meta.url), 'utf8');
+  const {runInNewContext} = await import('node:vm');
+  const start = script.indexOf('function getLinkedRegister(search)');
+  const end = script.indexOf('async function loadRecord()', start);
+  assert.ok(start >= 0 && end > start);
+  const getLinkedRegister = runInNewContext(script.slice(start, end) + ';getLinkedRegister', {URLSearchParams});
+  assert.equal(getLinkedRegister('?register=442'), '442');
+  for (const search of ['', '?register=0', '?register=abc', '?register=442&register=3', '?register=4%26x%3D1', '?register=' + '1'.repeat(41)]) assert.equal(getLinkedRegister(search), '');
+  assert.match(script, /if \(linkedRegister\) \{\s*fields\.register\.value = linkedRegister;\s*loadRecord\(\);/);
+  assert.ok(script.includes('if (fields.register.value.trim() !== register) return;'));
+});
