@@ -1,5 +1,11 @@
 # Changelog
 
+## Penyelarasan UI Dashboard Pengaturan
+- Menyelaraskan palet biru, tipografi, kartu, header, tombol, dan tabel dengan ADMIN WEB Portal UMUM PHD.
+- Panel status sistem di kiri dan menu pengelolaan di kanan pada desktop; bertumpuk di layar kecil.
+- Menghapus pemberitahuan versi lama yang tidak sesuai dengan status Workers KV.
+- Mempertahankan seluruh ID DOM, endpoint, login, fungsi RTF dan riwayat template.
+
 ## Patch RTF — Perihal dan singkatan PPTK
 - Memisahkan redaksi Perihal Bupati dari redaksi pada isi Nota Dinas; Sekda tidak berubah.
 - Menambahkan `#JENIS_PHD_PERIHAL` di template bawaan dan kompatibilitas template lama pada Workers KV.

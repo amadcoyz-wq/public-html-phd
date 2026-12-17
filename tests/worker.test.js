@@ -615,3 +615,22 @@ test('placeholder Perihal tidak dihitung sebagai placeholder isi dan unknown tet
   assert.ok(__test.inspectRtf(invalid).missingPlaceholders.includes('#JENIS_PHD'));
   assert.ok(__test.inspectRtf(template.replace('#JENIS_PHD_PERIHAL', '#JENIS_PHD_TYPO')).unknownPlaceholders.includes('#JENIS_PHD_TYPO'));
 });
+
+test('UI pengaturan menyimpan seluruh elemen yang dirujuk JavaScript dan panel menu', async () => {
+  const html = await readFile(new URL('../public/pengaturan/index.html', import.meta.url), 'utf8');
+  const script = await readFile(new URL('../public/assets/settings.js', import.meta.url), 'utf8');
+  const ids = [...html.matchAll(/\bid="([^"]+)"/g)].map(match => match[1]);
+  assert.equal(new Set(ids).size, ids.length, 'ID DOM harus unik');
+  for (const match of script.matchAll(/\$\('([^']+)'\)/g)) {
+    assert.ok(ids.includes(match[1]), 'Elemen hilang: ' + match[1]);
+  }
+  for (const name of ['overview','template','skpd','jabatan']) {
+    assert.ok(html.includes('data-dashboard-tab="' + name + '"'));
+    assert.ok(html.includes('data-dashboard-panel="' + name + '"'));
+    assert.ok(html.includes('aria-controls="panel-' + name + '"'));
+  }
+  assert.ok(html.includes('class="dashboard-workspace"'));
+  assert.ok(html.includes('class="system-pane"'));
+  assert.ok(html.includes('class="management-pane"'));
+  assert.equal(html.includes('Tahap pengembangan v2.5.0'), false);
+});

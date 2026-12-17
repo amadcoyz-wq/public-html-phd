@@ -3,24 +3,22 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#183b67">
+  <meta name="theme-color" content="#2459bd">
   <meta name="robots" content="noindex,nofollow">
   <title>Pengaturan Administrator — Public HTML PHD</title>
-  <link rel="stylesheet" href="/assets/settings.css?v=2.6.1">
+  <link rel="stylesheet" href="/assets/settings.css?v=2.6.1-ui2">
 </head>
 <body>
   <header class="settings-topbar">
     <a class="brand" href="/" aria-label="Kembali ke halaman cetak">
-      <span class="brand-mark">PHD</span>
-      <span><strong>PUBLIC HTML</strong><small>Pengaturan Administrator</small></span>
+      <span><strong>Administrasi Nota Dinas</strong><small>Public HTML PHD — Pengaturan Administrator</small></span>
     </a>
     <a class="back-link" href="/">Kembali ke Cetak Nota Dinas</a>
   </header>
 
   <main class="settings-shell">
     <section id="login-panel" class="settings-card login-card">
-      <div class="eyebrow">AKSES TERBATAS</div>
-      <div class="lock-icon" aria-hidden="true">⌑</div>
+      <div class="access-label">AKSES INTERNAL</div>
       <h1>Pengaturan Public HTML</h1>
       <p class="intro">Masukkan password administrator untuk membuka dashboard pengaturan. Username tidak diperlukan.</p>
       <form id="login-form" autocomplete="on">
@@ -39,46 +37,42 @@
     <section id="admin-panel" class="settings-card dashboard-card" hidden>
       <div class="dashboard-heading">
         <div>
-          <div class="eyebrow">SESI ADMINISTRATOR AKTIF</div>
           <h1>Dashboard Pengaturan</h1>
-          <p class="dashboard-intro">Pusat pemeriksaan template RTF, referensi SKPD, dan pemetaan jabatan pada Public HTML PHD.</p>
+          <span class="session-badge"><span class="status-dot"></span> Administrator aktif</span>
         </div>
-        <span class="session-badge"><span class="status-dot"></span> Administrator aktif</span>
+        <button id="logout-button" class="secondary-button logout-button" type="button">KELUAR</button>
       </div>
-
-      <nav class="dashboard-tabs" aria-label="Menu dashboard">
-        <button type="button" class="dashboard-tab active" data-dashboard-tab="overview">Ringkasan</button>
-        <button type="button" class="dashboard-tab" data-dashboard-tab="template">Template RTF</button>
-        <button type="button" class="dashboard-tab" data-dashboard-tab="skpd">Referensi SKPD</button>
-        <button type="button" class="dashboard-tab" data-dashboard-tab="jabatan">Pemetaan Jabatan</button>
+      <div class="dashboard-workspace">
+        <aside class="system-pane" aria-label="Status aplikasi">
+          <div class="section-heading"><h2>Ringkasan sistem</h2><span id="dashboard-version" class="version-badge">Memuat versi…</span></div>
+          <div class="status-grid">
+            <article class="status-card"><span>Google Sheets</span><strong id="dashboard-sheets">Memeriksa…</strong><small>Koneksi konfigurasi ADMIN PHD</small></article>
+            <article class="status-card"><span>Pembacaan register</span><strong id="dashboard-read">Memeriksa…</strong><small>ALLOW_DATA_REGISTER_READ</small></article>
+            <article class="status-card"><span>Simpan judul permanen</span><strong id="dashboard-write">Memeriksa…</strong><small>ALLOW_TITLE_WRITE</small></article>
+            <article class="status-card"><span>Template RTF</span><strong id="dashboard-template">Memeriksa…</strong><small>Template aktif</small></article>
+            <article class="status-card"><span>Penyimpanan KV</span><strong id="dashboard-storage">Memeriksa…</strong><small>Riwayat dan backup template</small></article>
+          </div>
+          <div id="session-message" class="message success" role="status" aria-live="polite">Sesi administrator aktif.</div>
+        </aside>
+        <div class="management-pane">
+      <nav class="dashboard-tabs" aria-label="Menu pengaturan" role="tablist">
+        <button type="button" class="dashboard-tab active" data-dashboard-tab="overview" role="tab" id="tab-overview" aria-controls="panel-overview" aria-selected="true">Ringkasan</button>
+        <button type="button" class="dashboard-tab" data-dashboard-tab="template" role="tab" id="tab-template" aria-controls="panel-template" aria-selected="false">Template RTF</button>
+        <button type="button" class="dashboard-tab" data-dashboard-tab="skpd" role="tab" id="tab-skpd" aria-controls="panel-skpd" aria-selected="false">Referensi SKPD</button>
+        <button type="button" class="dashboard-tab" data-dashboard-tab="jabatan" role="tab" id="tab-jabatan" aria-controls="panel-jabatan" aria-selected="false">Pemetaan Jabatan</button>
       </nav>
 
-      <section class="dashboard-view" data-dashboard-panel="overview">
-        <div class="section-heading">
-          <div><div class="eyebrow">STATUS APLIKASI</div><h2>Ringkasan sistem</h2></div>
-          <span id="dashboard-version" class="version-badge">Memuat versi…</span>
-        </div>
-        <div class="status-grid">
-          <article class="status-card"><span>Google Sheets</span><strong id="dashboard-sheets">Memeriksa…</strong><small>Koneksi konfigurasi ADMIN PHD</small></article>
-          <article class="status-card"><span>Pembacaan register</span><strong id="dashboard-read">Memeriksa…</strong><small>ALLOW_DATA_REGISTER_READ</small></article>
-          <article class="status-card"><span>Simpan judul permanen</span><strong id="dashboard-write">Memeriksa…</strong><small>ALLOW_TITLE_WRITE</small></article>
-          <article class="status-card"><span>Template RTF</span><strong id="dashboard-template">Memeriksa…</strong><small>Template aktif</small></article>
-          <article class="status-card"><span>Penyimpanan KV</span><strong id="dashboard-storage">Memeriksa…</strong><small>Riwayat dan backup template</small></article>
-        </div>
-        <div class="notice-panel">
-          <strong>Tahap pengembangan v2.5.0</strong>
-          <p>Dashboard dan pemeriksaan dasar sudah tersedia. Penyimpanan template versi baru serta perubahan referensi SKPD/jabatan belum diaktifkan. Data yang digunakan saat ini tetap mengikuti template dan aturan bawaan aplikasi.</p>
-        </div>
-        <div class="section-heading compact-heading"><div><div class="eyebrow">MODUL ADMINISTRATOR</div><h2>Pengelolaan aplikasi</h2></div></div>
+      <section class="dashboard-view" data-dashboard-panel="overview" role="tabpanel" id="panel-overview" aria-labelledby="tab-overview">
+        <div class="section-heading"><h2>Pengelolaan aplikasi</h2></div>
         <div class="module-grid">
-          <button type="button" class="module-card" data-open-panel="template"><span class="module-number">01</span><strong>Template RTF</strong><small>Periksa template aktif dan validasi file pengganti.</small><span class="module-link">Buka modul →</span></button>
-          <button type="button" class="module-card" data-open-panel="skpd"><span class="module-number">02</span><strong>Referensi SKPD</strong><small>Lihat aturan nama instansi yang sudah tersedia.</small><span class="module-link">Buka modul →</span></button>
-          <button type="button" class="module-card" data-open-panel="jabatan"><span class="module-number">03</span><strong>Pemetaan Jabatan</strong><small>Uji hasil jabatan otomatis dari nama SKPD.</small><span class="module-link">Buka modul →</span></button>
+          <button type="button" class="module-card" data-open-panel="template"><strong>Template RTF</strong><small>Validasi, simpan, aktifkan, dan pulihkan versi template RTF.</small><span class="module-link">Buka modul →</span></button>
+          <button type="button" class="module-card" data-open-panel="skpd"><strong>Referensi SKPD</strong><small>Lihat aturan nama instansi yang sudah tersedia.</small><span class="module-link">Buka modul →</span></button>
+          <button type="button" class="module-card" data-open-panel="jabatan"><strong>Pemetaan Jabatan</strong><small>Uji hasil jabatan otomatis dari nama SKPD.</small><span class="module-link">Buka modul →</span></button>
         </div>
       </section>
 
-      <section class="dashboard-view" data-dashboard-panel="template" hidden>
-        <div class="section-heading"><div><div class="eyebrow">MODUL 01</div><h2>Pengelolaan Template RTF</h2></div><span id="template-status-badge" class="version-badge">Memeriksa…</span></div>
+      <section class="dashboard-view" data-dashboard-panel="template" role="tabpanel" id="panel-template" aria-labelledby="tab-template" hidden>
+        <div class="section-heading"><div><h2>Pengelolaan Template RTF</h2></div><span id="template-status-badge" class="version-badge">Memeriksa…</span></div>
         <div class="detail-card">
           <div class="detail-title"><strong>Template aktif</strong><a class="text-link" href="/api/admin/template/backup">Unduh backup template aktif</a></div>
           <dl class="detail-list">
@@ -90,7 +84,7 @@
           </dl>
           <div id="template-errors" class="message" role="status" hidden></div>
           <div id="template-storage-status" class="message" role="status" aria-live="polite" hidden></div>
-          <h3>Placeholder wajib</h3>
+          <h3>Placeholder template</h3>
           <ul id="placeholder-list" class="placeholder-list"><li>Memuat daftar placeholder…</li></ul>
         </div>
         <div class="detail-card">
@@ -114,8 +108,8 @@
         <div id="template-storage-notice" class="notice-panel"><strong>Menyiapkan penyimpanan versi</strong><p>Status penyimpanan Workers KV akan ditampilkan di sini.</p></div>
       </section>
 
-      <section class="dashboard-view" data-dashboard-panel="skpd" hidden>
-        <div class="section-heading"><div><div class="eyebrow">MODUL 02</div><h2>Referensi SKPD</h2></div><span class="version-badge">Aturan bawaan · baca saja</span></div>
+      <section class="dashboard-view" data-dashboard-panel="skpd" role="tabpanel" id="panel-skpd" aria-labelledby="tab-skpd" hidden>
+        <div class="section-heading"><div><h2>Referensi SKPD</h2></div><span class="version-badge">Aturan bawaan · baca saja</span></div>
         <div class="detail-card">
           <strong>Aturan nama SKPD yang sudah tersedia</strong>
           <p class="muted-copy">Daftar berikut mengikuti aturan yang saat ini tertanam pada aplikasi. Belum ada perubahan data referensi yang disimpan.</p>
@@ -127,8 +121,8 @@
         </div>
       </section>
 
-      <section class="dashboard-view" data-dashboard-panel="jabatan" hidden>
-        <div class="section-heading"><div><div class="eyebrow">MODUL 03</div><h2>Pemetaan Jabatan</h2></div><span class="version-badge">Uji aturan otomatis</span></div>
+      <section class="dashboard-view" data-dashboard-panel="jabatan" role="tabpanel" id="panel-jabatan" aria-labelledby="tab-jabatan" hidden>
+        <div class="section-heading"><div><h2>Pemetaan Jabatan</h2></div><span class="version-badge">Uji aturan otomatis</span></div>
         <div class="detail-card">
           <strong>Uji jabatan berdasarkan nama SKPD</strong>
           <p class="muted-copy">Masukkan nama SKPD untuk melihat hasil aturan jabatan yang saat ini digunakan aplikasi. Pengujian tidak mengubah data ADMIN PHD.</p>
@@ -147,10 +141,7 @@
         </div>
       </section>
 
-      <div id="session-message" class="message success" role="status" aria-live="polite">Sesi administrator aktif.</div>
-      <div class="dashboard-footer">
-        <a class="secondary-button link-button" href="/">Kembali ke Cetak Nota Dinas</a>
-        <button id="logout-button" class="secondary-button" type="button">Keluar dari Pengaturan</button>
+        </div>
       </div>
     </section>
   </main>
