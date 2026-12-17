@@ -167,16 +167,41 @@
     } catch (error) { if (fields.register.value.trim() === register) status('load-status', error.message, true); }
     finally { button.disabled = false; }
   }
+  function customDialog(title, message, withInput = false) {
+    return new Promise(resolve => {
+      const d = document.createElement('dialog');
+      d.style.cssText = 'border:none;border-radius:12px;padding:20px;max-width:420px;width:90%;box-shadow:0 12px 32px rgba(0,0,0,.25);font-family:inherit';
+      d.innerHTML = `<form>
+        <h3 style="margin:0 0 8px;font-size:16px"></h3>
+        <p style="margin:0 0 12px;font-size:14px"></p>
+        ${withInput ? '<input maxlength="500" style="width:100%;box-sizing:border-box;padding:8px 10px;border:1px solid #0b57d0;border-radius:6px;margin-bottom:14px">' : ''}
+        <div style="display:flex;justify-content:flex-end;gap:8px">
+          <button type="button" data-cancel style="border:1px solid #ccc;background:#fff;padding:7px 14px;border-radius:6px;cursor:pointer">Batal</button>
+          <button type="submit" style="background:#0b57d0;color:#fff;border:none;padding:7px 16px;border-radius:6px;cursor:pointer">OK</button>
+        </div></form>`;
+      d.querySelector('h3').textContent = title;
+      d.querySelector('p').textContent = message;
+      const input = d.querySelector('input');
+      const done = val => { d.close(); d.remove(); resolve(val); };
+      d.querySelector('[data-cancel]').onclick = () => done(withInput ? null : false);
+      d.oncancel = e => { e.preventDefault(); done(withInput ? null : false); };
+      d.querySelector('form').onsubmit = e => { e.preventDefault(); done(withInput ? input.value : true); };
+      document.body.appendChild(d);
+      d.showModal();
+      if (input) input.focus();
+    });
+  }
   async function saveTitle() {
     if (!state.titleRequestsAvailable || !state.record || state.record.register !== fields.register.value.trim()) {
       status('title-status', 'Muat data permohonan terlebih dahulu.', true); return;
     }
     const title = fields.judul.value.trim();
     if (!title || title === state.record.tentang.trim()) { status('title-status', 'Judul belum berubah.', true); return; }
-    const reason = window.prompt('Alasan perubahan judul (maksimal 500 karakter):');
+    const reason = await customDialog('BUJUR-BUJUR LIHATI JUDULNYA LAH !', 'Alasan perubahan judul (maksimal 500 karakter):', true);
     if (reason === null) return;
     if (!reason.trim() || reason.length > 500) { status('title-status', 'Alasan wajib diisi, maksimal 500 karakter.', true); return; }
-    if (!window.confirm('Ajukan perubahan register ' + state.record.register + '? Judul database baru berubah setelah persetujuan administrator.')) return;
+    const confirmed = await customDialog('BUJUR-BUJUR LIHATI JUDULNYA LAH !', 'Ajukan perubahan register ' + state.record.register + '? Judul database baru berubah setelah persetujuan administrator.');
+    if (!confirmed) return;
     const button = $('save-title'); button.disabled = true;
     status('title-status', 'Mengirim pengajuan perubahan…');
     try {
