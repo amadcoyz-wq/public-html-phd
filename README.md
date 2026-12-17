@@ -1,6 +1,14 @@
-# PUBLIC HTML PHD — Cloudflare Worker v2.7.0
+# PUBLIC HTML PHD — Cloudflare Worker v2.8.0
 
 Public HTML untuk pencetakan Nota Dinas berdasarkan Nomor Register ADMIN PHD. Paket menggunakan JavaScript Cloudflare Workers dan Cloudflare Static Assets. Tidak membutuhkan XAMPP, PHP, atau server lokal.
+
+## Referensi SKPD dan jabatan pimpinan v2.8.0
+
+Di Pengaturan, buka Referensi SKPD. Cari instansi lalu pilih **Atur**, atau ketik nama baru beserta jabatan lengkap. **Uji** membuka Pemetaan Jabatan. Gunakan **Ubah** untuk mengoreksi jabatan. **Hapus** menghapus aturan khusus dan mengembalikan perilaku bawaan. Nama tambahan tidak lagi muncul dalam saran setelah aturannya dihapus.
+
+Aturan bersifat publik dan berlaku setelah register dimuat ulang. Masukkan hanya nama instansi dan jabatan resmi. Perbedaan kapitalisasi dan spasi diabaikan. Jika admin lain sudah menyimpan perubahan, perbarui daftar dan periksa kembali sebelum menyimpan.
+
+Worker memakai binding TITLE_REQUESTS dengan ID objek terpisah public-html-skpd-v1. Tidak perlu migrasi spreadsheet atau binding baru pada instalasi v2.7.0 yang sudah memiliki binding tersebut. Tanpa binding, modul hanya dapat dibaca. Jika referensi gagal dimuat, formulir menampilkan peringatan agar tujuan diperiksa manual. Pengujian lokal menggunakan node --test tests/*.test.js.
 
 ## Perubahan v2.7.0 — pengajuan judul permanen
 - Semua pengguna dapat mengajukan judul baru dan alasan tanpa login; cetak dengan judul sementara tetap tersedia.
@@ -220,4 +228,3 @@ Penyimpanan versi template menggunakan Cloudflare Workers KV:
 - Workers KV bersifat eventually consistent; perubahan versi aktif dapat memerlukan hingga sekitar 60 detik untuk tersebar ke lokasi Cloudflare lain.
 - Namespace tidak dibuat publik; semua operasi dilakukan melalui Worker yang memerlukan sesi administrator.
 - Bila binding belum tersedia, template bawaan pada Static Assets tetap digunakan dan fitur upload/aktivasi dinonaktifkan.
-

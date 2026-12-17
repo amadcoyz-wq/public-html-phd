@@ -30,9 +30,27 @@
     if (!response.ok || !result.success) throw new Error(result.message || `Permintaan gagal (HTTP ${response.status}).`);
     return result;
   }
+  let customLeaders = new Map();
+  async function loadReferences() {
+    const [base, extra] = await Promise.allSettled(['/skpd.json','/api/skpd-rules'].map(async path => {
+      const response = await fetch(path,{cache:'no-store',signal:AbortSignal.timeout(8000)});
+      if (!response.ok) throw new Error();
+      return response.json();
+    }));
+    const names = new Map((Array.isArray(base.value) ? base.value : []).map(name => [norm(name),name]));
+    const rules = new Map();
+    for (const row of extra.value?.rows || []) {
+      names.set(norm(row.skpd),row.skpd);
+      rules.set(norm(row.skpd),row.jabatan);
+    }
+    state.skpd = [...names.values()];
+    customLeaders = rules;
+    return !Array.isArray(base.value) || !extra.value?.success;
+  }
   function mapLeader(name) {
     const value = String(name || '').trim().replace(/\s+/gu, ' ');
     const key = norm(value);
+    if (customLeaders.has(key)) return {value:customLeaders.get(key),note:'Aturan administrator.'};
     const special = new Map([
       [norm('Sekretariat DPRD Kab. HST'), ['Sekretaris DPRD Kab. HST', 'Jabatan khusus Sekretariat DPRD.']],
       [norm('Inspektorat Daerah Kab HST'), ['Inspektur Kab. HST', 'Jabatan khusus Inspektorat Daerah.']],
@@ -132,7 +150,7 @@
     const button = $('load-record'); button.disabled = true; state.record = null; state.snapshotToken = ''; setRecordEnabled(false);
     status('load-status', `Mengambil Nomor Register ${register} dari ADMIN PHD…`);
     try {
-      const result = await post('/api/register/lookup', { register });
+      const [result, incomplete] = await Promise.all([post('/api/register/lookup', { register }),loadReferences()]);
       if (fields.register.value.trim() !== register) return;
       state.record = result.record; state.snapshotToken = result.snapshotToken;
       fields.register.value = result.record.register;
@@ -143,6 +161,7 @@
       fields.judul.value = result.record.tentang;
       setRecordEnabled(true); updateLeaderFromSkpd(); updatePreview();
       status('load-status', `Register ${result.record.register} berhasil dimuat dari ADMIN PHD.`);
+      if (incomplete) status('load-status', 'Register dimuat dengan referensi terbatas. Periksa tujuan pimpinan sebelum mencetak.', true);
       status('title-status', 'Judul awal dimuat dari kolom G ADMIN PHD.');
       status('document-status', 'Periksa data, lalu isi tanggal dan nomor Surat Bagian Hukum.');
     } catch (error) { if (fields.register.value.trim() === register) status('load-status', error.message, true); }
@@ -222,7 +241,7 @@
     status('load-status', 'Nomor register pada tautan tidak valid. Masukkan nomor register secara manual.', true);
   }
 
-  fetch('/skpd.json').then(r => r.json()).then(list => { state.skpd = Array.isArray(list) ? list : []; }).catch(() => { status('global-status', 'Daftar referensi SKPD gagal dimuat.', true); });
+
   fetch('/api/health').then(r => r.json()).then(info => {
     if (!info.googleSheetsConfigured) status('global-status', 'Aplikasi terbuka. Kredensial Google Sheets dan ID Spreadsheet ADMIN PHD belum dikonfigurasi pada Cloudflare Worker.');
     else if (!info.readEnabled) status('global-status', 'Kredensial Google Sheets tersedia, tetapi pembacaan register masih dinonaktifkan.');

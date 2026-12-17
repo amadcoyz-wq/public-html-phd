@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#2459bd">
   <meta name="robots" content="noindex,nofollow">
   <title>Pengaturan Administrator — Public HTML PHD</title>
-  <link rel="stylesheet" href="/assets/settings.css?v=2.6.1-ui2">
+  <link rel="stylesheet" href="/assets/settings.css?v=2.8.0">
 </head>
 <body>
   <header class="settings-topbar">
@@ -68,7 +68,7 @@
         <div class="module-grid">
           <button type="button" class="module-card" data-open-panel="titles"><strong>Pengajuan Judul</strong><small>Periksa, setujui, atau tolak perubahan judul dari pengguna.</small><span class="module-link">Buka modul →</span></button>
           <button type="button" class="module-card" data-open-panel="template"><strong>Template RTF</strong><small>Validasi, simpan, aktifkan, dan pulihkan versi template RTF.</small><span class="module-link">Buka modul →</span></button>
-          <button type="button" class="module-card" data-open-panel="skpd"><strong>Referensi SKPD</strong><small>Lihat aturan nama instansi yang sudah tersedia.</small><span class="module-link">Buka modul →</span></button>
+          <button type="button" class="module-card" data-open-panel="skpd"><strong>Referensi SKPD</strong><small>Kelola nama instansi dan jabatan pimpinan.</small><span class="module-link">Buka modul →</span></button>
           <button type="button" class="module-card" data-open-panel="jabatan"><strong>Pemetaan Jabatan</strong><small>Uji hasil jabatan otomatis dari nama SKPD.</small><span class="module-link">Buka modul →</span></button>
         </div>
       </section>
@@ -118,10 +118,27 @@
       </section>
 
       <section class="dashboard-view" data-dashboard-panel="skpd" role="tabpanel" id="panel-skpd" aria-labelledby="tab-skpd" hidden>
-        <div class="section-heading"><div><h2>Referensi SKPD</h2></div><span class="version-badge">Aturan bawaan · baca saja</span></div>
+        <div class="section-heading"><div><h2>Referensi SKPD</h2></div><span id="rule-badge" class="version-badge">Memuat…</span></div>
+        <div class="detail-card">
+          <div class="section-heading"><h3 id="rule-heading">Tambah aturan jabatan</h3><button type="button" id="reload-rules" class="secondary-button">Perbarui daftar</button></div>
+          <p class="muted-copy">Aturan khusus berlaku saat register dimuat dan saat SKPD dipilih di Nota Dinas. Nama dan jabatan dapat dilihat pengguna publik. Data surat di ADMIN PHD tetap sama.</p>
+          <form id="rule-editor">
+            <label>Nama SKPD<input id="rule-name" list="rule-options" placeholder="Pilih atau ketik nama lengkap" maxlength="200" required></label>
+            <datalist id="rule-options"></datalist>
+            <label>Jabatan pimpinan<input id="rule-leader" maxlength="200" placeholder="Contoh: Kepala Dinas Pendidikan" required></label>
+            <div class="rule-buttons"><button class="primary-button" id="save-rule" disabled>Simpan aturan</button><button class="secondary-button" type="button" id="cancel-rule">Batal</button></div>
+          </form>
+          <div id="rule-message" role="status" class="message" hidden></div>
+        </div>
+        <div class="detail-card">
+          <label>Cari referensi<input id="rule-find" type="search" placeholder="Nama SKPD atau jabatan khusus"></label>
+          <p id="rule-count" class="muted-copy" role="status"></p>
+          <ul id="rule-rows" aria-label="Daftar SKPD"></ul>
+        </div>
+
         <div class="detail-card">
           <strong>Aturan nama SKPD yang sudah tersedia</strong>
-          <p class="muted-copy">Daftar berikut mengikuti aturan yang saat ini tertanam pada aplikasi. Belum ada perubahan data referensi yang disimpan.</p>
+          <p class="muted-copy">Daftar berikut mengikuti aturan yang saat ini tertanam pada aplikasi. Aturan khusus administrator didahulukan.</p>
           <div class="table-wrap"><table><thead><tr><th>Nama SKPD / pola</th><th>Hasil pemetaan</th></tr></thead><tbody id="skpd-rule-rows"><tr><td colspan="2">Memuat aturan…</td></tr></tbody></table></div>
         </div>
         <div class="detail-card">
@@ -145,7 +162,7 @@
           </div>
         </div>
         <div class="detail-card">
-          <strong>Aturan khusus yang berlaku</strong>
+          <strong>Aturan khusus bawaan</strong>
           <div class="table-wrap"><table><thead><tr><th>SKPD</th><th>Jabatan otomatis</th></tr></thead><tbody id="position-rule-rows"><tr><td colspan="2">Memuat aturan…</td></tr></tbody></table></div>
         </div>
       </section>
@@ -154,6 +171,6 @@
       </div>
     </section>
   </main>
-  <script src="/assets/settings.js?v=2.7.0" defer></script>
+  <script src="/assets/settings.js?v=2.8.0" defer></script>
 </body>
 </html>

@@ -234,7 +234,7 @@ test('dashboard administrator memuat status sistem, template, dan aturan SKPD se
   const response = await worker.fetch(request('/api/admin/dashboard', undefined, 'GET', { cookie }), env);
   const result = await response.json();
   assert.equal(response.status, 200);
-  assert.equal(result.version, '2.7.0');
+  assert.equal(result.version, '2.8.0');
   assert.equal(result.system.googleSheetsConfigured, true);
   assert.equal(result.system.readEnabled, true);
   assert.equal(result.system.titleWriteEnabled, false);
@@ -703,4 +703,67 @@ test('Penyesuaian Nota Dinas berada setelah Identifikasi dan sebelum Data Permoh
   const html = await readFile(new URL('../public/index.html', import.meta.url), 'utf8');
   const headings = [...html.matchAll(/<h2>([^<]+)<\/h2>/g)].map(match => match[1]);
   assert.deepEqual(headings, ['Identifikasi Permohonan', 'Penyesuaian Nota Dinas', 'Data Permohonan', 'Tujuan Pimpinan', 'Pratinjau Informasi']);
+});
+
+function ruleFixture() {
+  const storage = new Map(); storage.put = storage.set;
+  const store = new TitleRequestQueue({storage},{});
+  const env = {ADMIN_PASSWORD:'2468',SESSION_SIGNING_SECRET:secret,
+    ADMIN_LOGIN_LIMITER:{limit:async()=>({success:true})},
+    TITLE_REQUESTS:{idFromName:name=>name,get(id){
+      assert.equal(id,'public-html-skpd-v1');
+      return store;
+    }}};
+  return {env,storage};
+}
+const rule = {action:'save',revision:0,skpd:'Dinas Pendidikan',jabatan:'Pimpinan Uji'};
+const rulePath = '/api/admin/skpd/save';
+const ruleList = env => worker.fetch(request('/api/skpd-rules',null,'GET'),env).then(r=>r.json());
+
+test('Aturan SKPD hanya bisa diubah admin dari situs yang sama',async()=>{
+  const {env} = ruleFixture();
+  assert.equal((await worker.fetch(request(rulePath,rule),env)).status,401);
+  const cookie = await loginAsAdmin(env);
+  assert.equal((await worker.fetch(request(rulePath,rule,'POST',{cookie,origin:'https://other.example'}),env)).status,403);
+  assert.equal((await worker.fetch(request(rulePath,null,'GET',{cookie}),env)).status,405);
+  assert.deepEqual((await ruleList(env)).rows,[]);
+});
+
+test('Pemetaan SKPD disimpan, diuji, diperbarui tanpa duplikasi dan dipulihkan',async()=>{
+  const {env} = ruleFixture();
+  const cookie = await loginAsAdmin(env);
+  const send = body=>worker.fetch(request(rulePath,body,'POST',{cookie}),env);
+  const preview = ()=>worker.fetch(request('/api/admin/skpd/preview',{skpd:rule.skpd},'POST',{cookie}),env).then(r=>r.json());
+  assert.equal((await send(rule)).status,200);
+  assert.equal((await preview()).value,rule.jabatan);
+  await send({...rule,skpd:' dinas   pendidikan ',jabatan:'Baru',revision:1});
+  assert.equal((await preview()).value,'Baru');
+  assert.equal((await ruleList(env)).rows.length,1);
+  assert.equal((await send({...rule,revision:2,action:'remove'})).status,200);
+  assert.equal((await preview()).value,'Kepala Dinas Pendidikan');
+  assert.equal((await ruleList(env)).rows.length,0);
+});
+
+test('Dua penulis pada revisi yang sama tidak saling menimpa',async()=>{
+  const {env} = ruleFixture();
+  const cookie = await loginAsAdmin(env);
+  const results = await Promise.all([rule,{...rule,jabatan:'Lain'}].map(body=>worker.fetch(request(rulePath,body,'POST',{cookie}),env)));
+  assert.deepEqual(results.map(r=>r.status).sort(),[200,409]);
+  assert.equal((await ruleList(env)).revision,1);
+});
+
+test('Nama kosong, nilai nonteks, terlalu panjang dan markup ditolak',async()=>{
+  const {env} = ruleFixture();
+  const cookie = await loginAsAdmin(env);
+  for (const jabatan of ['  ',false,'a'.repeat(201),'<tag>']) {
+    assert.equal((await worker.fetch(request(rulePath,{...rule,jabatan},'POST',{cookie}),env)).status,422);
+  }
+});
+
+test('Tanpa penyimpanan, aturan bawaan tetap tersedia dalam mode baca',async()=>{
+  const {env} = ruleFixture();
+  delete env.TITLE_REQUESTS;
+  const cookie = await loginAsAdmin(env);
+  assert.equal((await ruleList(env)).editable,false);
+  assert.equal((await worker.fetch(request(rulePath,rule,'POST',{cookie}),env)).status,503);
 });

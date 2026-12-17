@@ -707,6 +707,49 @@ async function applyTitlePlan(env, entry, markWriting) {
 }
 
 // Satu Durable Object menyimpan antrean secara konsisten dan menserialkan keputusan administrator.
+// Use an independent object ID. Its queue serializes revisions without blocking title approvals.
+async function referenceRequest(env, change) {
+  if (!env.TITLE_REQUESTS) {
+    return change ? json({success:false,message:'Penyimpanan referensi belum aktif.'},503)
+      : json({success:true,editable:false,revision:0,rows:[]});
+  }
+  try {
+    const binding = env.TITLE_REQUESTS;
+    const store = binding.get(binding.idFromName('public-html-skpd-v1'));
+    return await store.fetch(new Request('https://internal.invalid/references', {
+      method:'POST', body:JSON.stringify(change || {})
+    }));
+  } catch {
+    return json({success:false,message:'Referensi SKPD tidak dapat dimuat. Coba lagi.'},503);
+  }
+}
+
+async function handleReferences(storage, input) {
+  const key = 'references:v1';
+  const current = await storage.get(key) || {revision:0,rows:[]};
+  const respond = data => json({success:true,editable:true,...data});
+  if (!Object.hasOwn(input,'action')) return respond(current);
+  if (input.revision !== current.revision) {
+    return json({success:false,message:'Daftar telah berubah. Perbarui daftar sebelum mengedit kembali.'},409);
+  }
+  const valid = value => typeof value === 'string' && value.trim() && value.length <= 200 &&
+    !/[<>\u0000-\u001f\u007f]/u.test(value) && !/^[=+#@]/u.test(value.trim());
+  if (!['save','remove'].includes(input.action) || !valid(input.skpd) ||
+      (input.action === 'save' && !valid(input.jabatan))) {
+    return json({success:false,message:'Nama SKPD dan jabatan harus berupa teks hingga 200 karakter.'},422);
+  }
+  const skpd = input.skpd.trim().replace(/\s+/gu,' ');
+  const rows = current.rows.filter(row => normalize(row.skpd) !== normalize(skpd));
+  if (input.action === 'remove' && rows.length === current.rows.length)
+    return json({success:false,message:'Aturan khusus tidak ditemukan.'},404);
+  if (input.action === 'save') rows.push({skpd,jabatan:input.jabatan.trim().replace(/\s+/gu,' ')});
+  const next = {revision:current.revision+1,rows};
+  if (new TextEncoder().encode(JSON.stringify(next)).length > 110000)
+    return json({success:false,message:'Kapasitas referensi penuh. Hapus aturan lama lebih dahulu.'},422);
+  await storage.put(key,next);
+  return respond(next);
+}
+
 export class TitleRequestQueue {
   constructor(ctx, env) { this.storage = ctx.storage; this.env = env; this.tail = Promise.resolve(); }
   fetch(request) {
@@ -718,6 +761,7 @@ export class TitleRequestQueue {
     try {
       const operation = new URL(request.url).pathname;
       const body = await request.json();
+      if (operation === '/references') return await handleReferences(this.storage, body);
       if (operation === '/submit') {
         const duplicate = await this.storage.get('register:' + body.register);
         if (duplicate) throw new Error('Register ini sudah memiliki pengajuan yang menunggu keputusan atau pemeriksaan.');
@@ -1070,7 +1114,7 @@ async function getAdminDashboard(request, env, url) {
   }
   return json({
     success: true,
-    version: '2.7.0',
+    version: '2.8.0',
     generatedAt: new Date().toISOString(),
     system: {
       googleSheetsConfigured: googleConfigured,
@@ -1096,8 +1140,8 @@ async function getAdminDashboard(request, env, url) {
     },
     modules: {
       template: { status: template.valid ? 'ready' : 'check', editable: hasTemplateStorage(env) },
-      skpd: { status: 'built-in', editable: false },
-      positions: { status: 'built-in', editable: false }
+      skpd: { status: env.TITLE_REQUESTS ? 'configured' : 'built-in', editable: Boolean(env.TITLE_REQUESTS) },
+      positions: { status: env.TITLE_REQUESTS ? 'configured' : 'built-in', editable: Boolean(env.TITLE_REQUESTS) }
     }
   });
 }
@@ -1115,6 +1159,7 @@ async function handleAdminManagementRequest(request, env, url) {
     ['/api/admin/template/upload', 'POST'],
     ['/api/admin/template/activate', 'POST'],
     ['/api/admin/template/restore', 'POST'],
+    ['/api/admin/skpd/save', 'POST'],
     ['/api/admin/skpd/preview', 'POST']
   ]);
   if (!methods.has(path)) return json({ success: false, message: 'Endpoint administrator tidak ditemukan.' }, 404);
@@ -1203,6 +1248,14 @@ async function handleAdminManagementRequest(request, env, url) {
     });
   }
 
+  if (path === '/api/admin/skpd/save') {
+    let input;
+    try { input = await readJson(request); }
+    catch { return json({success:false,message:'Data tidak valid.'},400); }
+    if (!['save','remove'].includes(input?.action)) return json({success:false,message:'Tindakan tidak valid.'},422);
+    return referenceRequest(env,input);
+  }
+
   if (path === '/api/admin/skpd/preview') {
     let body;
     try { body = await readJson(request); }
@@ -1211,7 +1264,10 @@ async function handleAdminManagementRequest(request, env, url) {
     if (!skpd || skpd.length > 200) {
       return json({ success: false, message: 'Nama SKPD wajib diisi dan maksimal 200 karakter.' }, 422);
     }
-    const mapping = mapLeader(skpd);
+    const response = await referenceRequest(env);
+    if (!response.ok) return response;
+    const custom = (await response.json()).rows.find(row => normalize(row.skpd) === normalize(skpd));
+    const mapping = custom ? {value:custom.jabatan,note:'Aturan administrator.',needsManual:false} : mapLeader(skpd);
     return json({ success: true, skpd, ...mapping });
   }
 
@@ -1224,11 +1280,12 @@ async function apiHandler(request, env, url) {
     env.ADMIN_PHD_SPREADSHEET_ID && env.GOOGLE_SERVICE_ACCOUNT_EMAIL &&
     env.GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY
   );
+  if (path === '/api/skpd-rules' && request.method === 'GET') return referenceRequest(env);
   if (path === '/api/health' && request.method === 'GET') {
     return json({
       success: true,
       app: 'Public HTML Nota Dinas',
-      version: '2.7.0',
+      version: '2.8.0',
       googleSheetsConfigured: googleConfigured,
       readEnabled: String(env.ALLOW_DATA_REGISTER_READ || '').toLowerCase() === 'true',
       titleWriteEnabled: titleWriteEnabled(env), titleRequestsAvailable: Boolean(env.TITLE_REQUESTS)

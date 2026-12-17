@@ -22,6 +22,7 @@
     loginPanel.hidden = authenticated;
     adminPanel.hidden = !authenticated;
     document.querySelector('.settings-shell').classList.toggle('is-dashboard', authenticated);
+    if (!authenticated) { directory = null; clearEditor(); find.value = ''; }
     if (authenticated) password.value = '';
   }
 
@@ -136,6 +137,122 @@
     }
   }
 
+  const ruleKey = s => s.trim().replace(/\s+/gu,' ').toLocaleLowerCase('id-ID');
+  const ruleName = $('rule-name'), leader = $('rule-leader'), find = $('rule-find');
+  let baseNames = [], directory = null, busy = false;
+
+  function clearEditor() {
+    $('rule-editor').reset();
+    ruleName.readOnly = false;
+    setText('rule-heading','Tambah aturan jabatan');
+  }
+
+  function renderRules() {
+    const rows = new Map(baseNames.map(skpd => [ruleKey(skpd),{skpd}]));
+    for (const row of directory?.rows || []) rows.set(ruleKey(row.skpd),row);
+    const items = [...rows.values()].sort((a,b) =>
+      Number(!!b.jabatan) - Number(!!a.jabatan) || a.skpd.localeCompare(b.skpd,'id'));
+    const list = $('rule-rows');
+    list.replaceChildren();
+    $('rule-options').replaceChildren(...items.map(row => new Option(row.skpd,row.skpd)));
+    const editable = directory?.editable && !busy;
+    $('save-rule').disabled = !editable;
+    $('reload-rules').disabled = busy;
+    $('cancel-rule').disabled = busy;
+    ruleName.disabled = leader.disabled = busy;
+    for (const {skpd,jabatan} of items) {
+      if (!ruleKey(skpd+' '+(jabatan || '')).includes(ruleKey(find.value))) continue;
+      const li = document.createElement('li'), copy = document.createElement('div');
+      const title = document.createElement('strong'), note = document.createElement('small');
+      title.textContent = skpd;
+      note.textContent = jabatan || 'Mengikuti aturan bawaan';
+      copy.append(title,note);
+      const actions = document.createElement('div');
+      actions.className = 'rule-buttons';
+      function action(label,fn) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'secondary-button';
+        button.textContent = label;
+        button.addEventListener('click',fn);
+        actions.append(button);
+      }
+      if (editable) {
+        action(jabatan ? 'Ubah' : 'Atur',() => {
+          ruleName.value = skpd;
+          ruleName.readOnly = true;
+          leader.value = jabatan || '';
+          setText('rule-heading','Atur jabatan pimpinan');
+          leader.focus();
+        });
+        if (jabatan) action('Hapus',() => {
+          if (confirm('Hapus aturan khusus untuk '+skpd+'? Nama tambahan akan hilang dari saran. Aturan bawaan tetap berlaku.'))
+            syncRules({action:'remove',skpd});
+        });
+      }
+      action('Uji',() => {
+        activatePanel('jabatan');
+        $('skpd-test-input').value = skpd;
+        $('skpd-test-form').requestSubmit();
+      });
+      li.append(copy,actions);
+      list.append(li);
+    }
+    setText('rule-count',list.childElementCount+' dari '+items.length+' SKPD ditampilkan');
+    setText('rule-badge',directory ? directory.rows.length+' aturan khusus' : 'Belum dimuat');
+  }
+
+  async function syncRules(change) {
+    if (busy || (change && !directory?.editable)) return;
+    busy = true;
+    renderRules();
+    showMessage('rule-message',change ? 'Menyimpan…' : 'Memuat daftar…',true);
+    try {
+      if (!change) {
+        const response = await fetch('/skpd.json',{cache:'no-store'});
+        const names = await response.json();
+        if (!response.ok || !Array.isArray(names)) throw new Error('Daftar bawaan gagal dimuat.');
+        baseNames = names;
+      }
+      const response = change ? await fetch('/api/admin/skpd/save',{
+        method:'POST',headers:{'content-type':'application/json'},
+        body:JSON.stringify({...change,revision:directory.revision})
+      }) : await fetch('/api/skpd-rules',{cache:'no-store'});
+      if (response.status === 401) {
+        showAuthenticated(false);
+        showMessage('login-message','Sesi berakhir. Silakan masuk kembali.');
+        directory = null;
+        return;
+      }
+      const result = await response.json();
+      if (!response.ok || !result.success) throw new Error(result.message || 'Daftar gagal dimuat.');
+      directory = result;
+      clearEditor();
+      $('skpd-test-result').hidden = true;
+      if (change) find.value = '';
+      showMessage('rule-message',!result.editable ? 'Penyimpanan belum aktif. Daftar hanya dapat dibaca.' :
+        change ? (change.action === 'remove' ? 'Aturan khusus dihapus.' : 'Aturan tersimpan dan berlaku pada pemuatan register berikutnya.') : '',result.editable);
+    } catch(error) {
+      if (!change) directory = null;
+      showMessage('rule-message',error.message);
+    } finally {
+      busy = false;
+      renderRules();
+    }
+  }
+
+  $('rule-editor').addEventListener('submit',event => {
+    event.preventDefault();
+    const skpd = ruleName.value.trim(), jabatan = leader.value.trim();
+    if (!skpd || !jabatan) return showMessage('rule-message','Isi nama SKPD dan jabatan pimpinan.');
+    const existing = directory?.rows.find(row => ruleKey(row.skpd) === ruleKey(skpd));
+    if (existing && !confirm('Ganti jabatan untuk '+existing.skpd+' dari “'+existing.jabatan+'” menjadi “'+jabatan+'”?')) return;
+    syncRules({action:'save',skpd,jabatan});
+  });
+  find.addEventListener('input',renderRules);
+  $('cancel-rule').addEventListener('click',clearEditor);
+  $('reload-rules').addEventListener('click',() => syncRules());
+
   function activatePanel(name) {
     document.querySelectorAll('[data-dashboard-tab]').forEach(button => {
       const active = button.dataset.dashboardTab === name;
@@ -146,6 +263,7 @@
       panel.hidden = panel.dataset.dashboardPanel !== name;
     });
     if (name === 'titles') loadTitleRequests();
+    if (name === 'skpd' && !directory) syncRules();
   }
 
   document.querySelectorAll('[data-dashboard-tab]').forEach(button => {
