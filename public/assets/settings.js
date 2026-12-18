@@ -26,6 +26,13 @@
     if (authenticated) password.value = '';
   }
 
+  function handleUnauthorized(response) {
+    if (response.status !== 401) return false;
+    showAuthenticated(false);
+    showMessage('login-message', 'Sesi administrator telah berakhir. Masuk kembali.');
+    return true;
+  }
+
   function setText(id, value) {
     const el = $(id);
     if (el) el.textContent = value == null ? '—' : String(value);
@@ -215,12 +222,11 @@
         baseNames = names;
       }
       const response = change ? await fetch('/api/admin/skpd/save',{
-        method:'POST',headers:{'content-type':'application/json'},
+        method:'POST', credentials:'same-origin',
+        headers:{'content-type':'application/json', accept:'application/json'},
         body:JSON.stringify({...change,revision:directory.revision})
-      }) : await fetch('/api/skpd-rules',{cache:'no-store'});
-      if (response.status === 401) {
-        showAuthenticated(false);
-        showMessage('login-message','Sesi berakhir. Silakan masuk kembali.');
+      }) : await fetch('/api/skpd-rules',{credentials:'same-origin', cache:'no-store'});
+      if (handleUnauthorized(response)) {
         directory = null;
         return;
       }
@@ -284,6 +290,7 @@
   async function loadTitleRequests() {
     try {
       const response = await fetch('/api/admin/title-requests', { credentials: 'same-origin', cache: 'no-store' });
+      if (handleUnauthorized(response)) return;
       const result = await response.json();
       if (!response.ok || !result.success) throw new Error(result.message);
       const pending = $('title-queue-pending'), history = $('title-queue-history');
@@ -296,7 +303,10 @@
           const heading = document.createElement('strong');
           heading.textContent = 'Register ' + item.register + ' · ' + ({ pending:'Menunggu', approved:'Disetujui', rejected:'Ditolak', needs_review:'Perlu pemeriksaan', processing:'Sedang diproses', conflict:'Data berubah / gagal sebelum simpan', reconciled:'Diperiksa manual' }[item.status] || item.status);
           card.append(heading);
-          for (const [label, value] of [['Tanggal', formatDate(item.createdAt)], ['Asal dinas', item.plan.identity[2]], ['Jenis PHD', item.plan.identity[5]], ['Judul lama', item.plan.oldTitle], ['Judul baru', item.newTitle], ['Alasan', item.reason], ['SK SELESAI', item.plan.completed ? 'Ya — ' + item.plan.completedTitle : 'Tidak tercatat'], ['Booking terkait', item.plan.targets.filter(t => t.tab === 'BOOKING TANGGAL').map(t => 'Baris ' + t.rowNumber + ': ' + t.oldTitle).join(' | ') || 'Tidak ada'], ['ID', item.id], ['Catatan', item.error || '—']]) {
+          const plan = item.plan || {};
+          const identity = Array.isArray(plan.identity) ? plan.identity : [];
+          const targets = Array.isArray(plan.targets) ? plan.targets : [];
+          for (const [label, value] of [['Tanggal', formatDate(item.createdAt)], ['Asal dinas', identity[2] || '—'], ['Jenis PHD', identity[5] || '—'], ['Judul lama', plan.oldTitle || '—'], ['Judul baru', item.newTitle || '—'], ['Alasan', item.reason || '—'], ['SK SELESAI', plan.completed ? 'Ya — ' + (plan.completedTitle || '—') : 'Tidak tercatat'], ['Booking terkait', targets.filter(t => t.tab === 'BOOKING TANGGAL').map(t => 'Baris ' + t.rowNumber + ': ' + t.oldTitle).join(' | ') || 'Tidak ada'], ['ID', item.id], ['Catatan', item.error || '—']]) {
             const line = document.createElement('p'); line.textContent = label + ': ' + value; card.append(line);
           }
           if (item.status === 'pending') {
@@ -309,6 +319,7 @@
                 card.querySelectorAll('button').forEach(b => b.disabled = true);
                 try {
                   const response = await fetch('/api/admin/title-requests/decide', { method:'POST', credentials:'same-origin', headers:{'content-type':'application/json'}, body:JSON.stringify({ id:item.id, decision }) });
+                  if (handleUnauthorized(response)) return;
                   const outcome = await response.json();
                   showMessage('title-queue-message', outcome.message, outcome.success === true);
                   await loadTitleRequests();
@@ -325,6 +336,7 @@
               button.disabled = true;
               try {
                 const response = await fetch('/api/admin/title-requests/resolve', {method:'POST',credentials:'same-origin',headers:{'content-type':'application/json'},body:JSON.stringify({id:item.id,confirmed:true})});
+                if (handleUnauthorized(response)) return;
                 const outcome = await response.json();
                 showMessage('title-queue-message', outcome.message, outcome.success);
                 await loadTitleRequests();
@@ -353,8 +365,8 @@
         method: 'GET', credentials: 'same-origin', cache: 'no-store',
         headers: { accept: 'application/json' }
       });
+      if (handleUnauthorized(response)) return;
       const result = await response.json();
-      if (response.status === 401) throw new Error('Sesi administrator berakhir. Masuk kembali.');
       if (!response.ok || !result.success) throw new Error(result.message || 'Riwayat template tidak dapat dimuat.');
       body.replaceChildren();
       for (const version of result.versions || []) {
@@ -494,6 +506,7 @@
         headers: { 'content-type': 'application/json', accept: 'application/json' },
         body: JSON.stringify({ filename: file.name, content })
       });
+      if (handleUnauthorized(response)) return;
       const result = await response.json();
       if (!response.ok || !result.success) throw new Error(result.message || 'Validasi gagal.');
       const validation = result.validation;
@@ -532,6 +545,7 @@
         },
         body: validatedTemplateContent
       });
+      if (handleUnauthorized(response)) return;
       const result = await response.json();
       if (!response.ok || !result.success) throw new Error(result.message || 'Template tidak dapat disimpan.');
       showMessage('template-upload-result', result.message, true);
@@ -543,7 +557,7 @@
     } catch (error) {
       showMessage('template-upload-result', error.message || 'Template tidak dapat disimpan.');
     } finally {
-      button.disabled = false;
+      button.disabled = !validatedTemplateContent || !dashboardData?.system?.templateStorageConfigured;
       button.textContent = 'Simpan sebagai Kandidat di KV';
     }
   });
@@ -569,6 +583,7 @@
         headers: { 'content-type': 'application/json', accept: 'application/json' },
         body: JSON.stringify({ id })
       });
+      if (handleUnauthorized(response)) return;
       const result = await response.json();
       if (!response.ok || !result.success) throw new Error(result.message || 'Versi template tidak dapat diproses.');
       showMessage('template-upload-result', result.message, true);
@@ -593,6 +608,7 @@
         headers: { 'content-type': 'application/json', accept: 'application/json' },
         body: JSON.stringify({ skpd: input.value.trim() })
       });
+      if (handleUnauthorized(response)) return;
       const result = await response.json();
       if (!response.ok || !result.success) throw new Error(result.message || 'Pemetaan tidak dapat diperiksa.');
       setText('skpd-test-value', result.value || 'Belum ada aturan otomatis');

@@ -6,16 +6,28 @@
     tanggalMasuk: $('tanggal-masuk'), nomorMasuk: $('nomor-masuk'),
     tujuan: $('tujuan-pimpinan'), judul: $('judul'), tanggalBag: $('tanggal-bag'), nomorBag: $('nomor-bag')
   };
-  const state = { record: null, snapshotToken: '', skpd: [], suggestionIndex: -1, titleRequestsAvailable: false };
+  const state = { record: null, snapshotToken: '', skpd: [], suggestionIndex: -1, titleRequestsAvailable: false, submitting: false };
 
   function norm(value) { return String(value || '').trim().replace(/\s+/gu, ' ').toLocaleLowerCase('id-ID'); }
+  function toTitleCase(value) {
+    const text = String(value ?? '').trim().replace(/\s+/gu, ' ').toLocaleLowerCase('id-ID');
+    const titled = text.replace(/(^|[^\p{L}\p{N}])([\p{L}\p{N}])/gu, (_, separator, character) => separator + character.toLocaleUpperCase('id-ID'));
+    return titled.replace(/\b(APBD|APBN|ASN|BLUD|BUMD|BUMN|DPRD|HST|KORPRI|NIP|NIK|NPWP|OPD|PHD|PNS|PPPK|PPTK|POLRI|RTF|RSUD|SKPD|SOP|SPJ|SPM|TNI|TPP|UUD)\b/giu, match => match.toLocaleUpperCase('id-ID'));
+  }
+  function formatTujuanPimpinan(value) {
+    const text = String(value ?? '');
+    if (/^\s*(?:Kepala\s+)?(?:Dinas|Badan|Bagian)(?:\s|$)/iu.test(text)) {
+      return toTitleCase(text);
+    }
+    return text;
+  }
   function status(id, message, error = false) {
     const el = $(id); el.textContent = message; el.classList.toggle('error-status', error);
   }
   function setRecordEnabled(enabled) {
     [fields.asal, fields.tujuan, fields.judul, fields.tanggalBag, fields.nomorBag,
-      $('refresh-preview'), $('generate-document')].forEach(el => { el.disabled = !enabled; });
-    $('save-title').disabled = !enabled || !state.titleRequestsAvailable;
+      $('refresh-preview'), $('generate-document')].forEach(el => { el.disabled = !enabled || state.submitting; });
+    $('save-title').disabled = !enabled || !state.titleRequestsAvailable || state.submitting;
   }
   async function post(path, payload = {}) {
     const response = await fetch(path, {
@@ -59,7 +71,7 @@
     if (special.has(key)) { const [value, note] = special.get(key); return { value, note }; }
     const district = value.match(/^Kecamatan\s+(.+)$/iu);
     if (district) return { value: `Camat ${district[1].trim()}`, note: 'Aturan kecamatan: Camat + nama kecamatan.' };
-    if (/^(Dinas|Badan|Bagian)\s+/iu.test(value)) return { value: `Kepala ${value}`, note: 'Aturan umum: Kepala + nama instansi lengkap.' };
+    if (/^(Dinas|Badan|Bagian)\s+/iu.test(value)) return { value: toTitleCase(`Kepala ${value}`), note: 'Aturan umum: Kepala + nama instansi lengkap.' };
     if (key === norm('Satuan Polisi Pamong Praja dan Pemadam Kebakaran')) return { value: '', note: 'Sebutan pimpinan Satuan Polisi Pamong Praja belum ditetapkan. Isi secara manual.' };
     return { value: '', note: 'Nama SKPD belum memiliki aturan otomatis. Sebutan pimpinan dapat diisi manual.' };
   }
@@ -105,15 +117,17 @@
     });
   }
   function formatDateId(iso) {
-    if (!iso) return '';
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(iso || ''))) return '';
     const [y, m, d] = iso.split('-').map(Number);
     const months = ['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'];
+    if (m < 1 || m > 12 || d < 1 || d > 31) return '';
     return `${d} ${months[m - 1]} ${y}`;
   }
   function updatePreview() {
     const val = element => element.value.trim() || '—';
-    $('pv-leader').textContent = val(fields.tujuan);
-    $('pv-leader-2').textContent = val(fields.tujuan);
+    const leaderText = fields.tujuan.value.trim() ? formatTujuanPimpinan(fields.tujuan.value.trim()) : '—';
+    $('pv-leader').textContent = leaderText;
+    $('pv-leader-2').textContent = leaderText;
     $('pv-number').textContent = val(fields.nomorBag);
     $('pv-date').textContent = fields.tanggalBag.value ? formatDateId(fields.tanggalBag.value) : '—';
     $('pv-title').textContent = val(fields.judul);
@@ -154,6 +168,7 @@
       if (fields.register.value.trim() !== register) return;
       state.record = result.record; state.snapshotToken = result.snapshotToken;
       fields.register.value = result.record.register;
+      $('loaded-register').value = result.record.register;
       fields.asal.value = result.record.asal_dinas;
       fields.jenis.value = result.record.jenis_phd;
       fields.tanggalMasuk.value = result.record.tanggal_surat_masuk;
@@ -197,31 +212,38 @@
     }
     const title = fields.judul.value.trim();
     if (!title || title === state.record.tentang.trim()) { status('title-status', 'Judul belum berubah.', true); return; }
-    const reason = await customDialog('BUJUR-BUJUR LIHATI JUDULNYA LAH !', 'Alasan perubahan judul (maksimal 500 karakter):', true);
-    if (reason === null) return;
-    if (!reason.trim() || reason.length > 500) { status('title-status', 'Alasan wajib diisi, maksimal 500 karakter.', true); return; }
+    if (title.length > 2000 || title.startsWith('=')) {
+      status('title-status', 'Judul maksimal 2.000 karakter dan tidak boleh diawali tanda "=".', true); return;
+    }
+    const rawReason = await customDialog('BUJUR-BUJUR LIHATI JUDULNYA LAH !', 'Alasan perubahan judul (maksimal 500 karakter):', true);
+    if (rawReason === null) return;
+    const reason = rawReason.trim();
+    if (!reason || reason.length > 500) { status('title-status', 'Alasan wajib diisi, maksimal 500 karakter.', true); return; }
     const confirmed = await customDialog('BUJUR-BUJUR LIHATI JUDULNYA LAH !', 'Ajukan perubahan register ' + state.record.register + '? Judul database baru berubah setelah persetujuan administrator.');
     if (!confirmed) return;
+    state.submitting = true;
     const button = $('save-title'); button.disabled = true;
     status('title-status', 'Mengirim pengajuan perubahan…');
     try {
       const result = await post('/api/register/title-request', { register: state.record.register, title, reason, snapshotToken: state.snapshotToken });
       status('title-status', result.message + ' ID: ' + result.id);
     } catch (error) { status('title-status', error.message, true); }
-    finally { setRecordEnabled(Boolean(state.record)); }
+    finally { state.submitting = false; setRecordEnabled(Boolean(state.record)); }
   }
   async function generateDocument(event) {
     event.preventDefault();
     if (!state.record || !state.snapshotToken) { status('document-status', 'Muat Nomor Register dari ADMIN PHD terlebih dahulu.', true); return; }
     const title = fields.judul.value.trim();
     if (!title) { status('document-status', 'Judul Produk Hukum wajib diisi.', true); return; }
-    if (!fields.tanggalBag.value || !fields.nomorBag.value.trim() || !fields.tujuan.value.trim()) { status('document-status', 'Tujuan Pimpinan, Tanggal Bagian Hukum, dan Nomor Surat Bagian Hukum wajib diisi.', true); return; }
+    const tanggalBagId = formatDateId(fields.tanggalBag.value);
+    if (!tanggalBagId || !fields.nomorBag.value.trim() || !fields.tujuan.value.trim()) { status('document-status', 'Tujuan Pimpinan, Tanggal Bagian Hukum, dan Nomor Surat Bagian Hukum wajib diisi.', true); return; }
+    state.submitting = true;
     const button = $('generate-document'); button.disabled = true; status('document-status', 'Membuat dokumen Nota Dinas RTF…');
     try {
       const result = await post('/api/document/rtf', {
         snapshotToken: state.snapshotToken, title,
         tujuan_pimpinan: fields.tujuan.value.trim(),
-        tanggal_bag_hukum: formatDateId(fields.tanggalBag.value),
+        tanggal_bag_hukum: tanggalBagId,
         nomor_surat_bag_hukum: fields.nomorBag.value.trim()
       });
       if (!result.response.ok) throw new Error('Dokumen gagal dibuat.');
@@ -231,7 +253,7 @@
       document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(url);
       status('document-status', 'Nota Dinas berhasil dibuat dan diunduh. Buka file RTF menggunakan Microsoft Word untuk mencetak.');
     } catch (error) { status('document-status', error.message, true); }
-    finally { button.disabled = false; }
+    finally { state.submitting = false; setRecordEnabled(Boolean(state.record)); }
   }
 
   $('load-record').addEventListener('click', loadRecord);
@@ -240,6 +262,14 @@
   fields.register.addEventListener('input', () => { state.record = null; state.snapshotToken = ''; setRecordEnabled(false); $('loaded-register').value = ''; status('load-status', 'Nomor register berubah. Muat Data Permohonan untuk melanjutkan.'); });
   fields.asal.addEventListener('input', () => { renderSuggestions(); updateLeaderFromSkpd(); });
   fields.asal.addEventListener('focus', renderSuggestions);
+  fields.asal.addEventListener('blur', () => {
+    setTimeout(() => {
+      if (!document.activeElement?.closest?.('.autocomplete-field')) {
+        $('skpd-suggestions').classList.add('hidden');
+        fields.asal.setAttribute('aria-expanded', 'false');
+      }
+    }, 120);
+  });
   fields.asal.addEventListener('keydown', event => {
     if (event.key === 'ArrowDown') { event.preventDefault(); moveSuggestion(1); }
     else if (event.key === 'ArrowUp') { event.preventDefault(); moveSuggestion(-1); }
