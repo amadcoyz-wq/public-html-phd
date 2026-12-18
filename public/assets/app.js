@@ -53,6 +53,7 @@
     if (customLeaders.has(key)) return {value:customLeaders.get(key),note:'Aturan administrator.'};
     const special = new Map([
       [norm('Sekretariat DPRD Kab. HST'), ['Sekretaris DPRD Kab. HST', 'Jabatan khusus Sekretariat DPRD.']],
+      [norm('Inspektorat Daerah Kab. HST'), ['Inspektur Kab. HST', 'Jabatan khusus Inspektorat Daerah.']],
       [norm('Inspektorat Daerah Kab HST'), ['Inspektur Kab. HST', 'Jabatan khusus Inspektorat Daerah.']],
       [norm('RSUD H. Damanhuri Barabai'), ['Direktur RSUD H. Damanhuri Barabai', 'Jabatan khusus RSUD.']]
     ]);
