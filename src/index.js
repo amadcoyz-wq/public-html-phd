@@ -41,7 +41,15 @@ function toTitleCase(value) {
   const text = cleanString(value).replace(/\s+/gu, ' ').toLocaleLowerCase('id-ID');
   const titled = text.replace(/(^|[^\p{L}\p{N}])([\p{L}\p{N}])/gu, (_, separator, character) => separator + character.toLocaleUpperCase('id-ID'));
   // Preserve common Indonesian government abbreviations used in legal-product titles.
-  return titled.replace(/\b(APBD|APBN|ASN|BLUD|BUMD|BUMN|DPRD|KORPRI|NIP|NIK|NPWP|OPD|PHD|PNS|PPPK|PPTK|POLRI|RTF|RSUD|SKPD|SOP|SPJ|SPM|TNI|TPP|UUD)\b/giu, match => match.toLocaleUpperCase('id-ID'));
+  return titled.replace(/\b(APBD|APBN|ASN|BLUD|BUMD|BUMN|DPRD|HST|KORPRI|NIP|NIK|NPWP|OPD|PHD|PNS|PPPK|PPTK|POLRI|RTF|RSUD|SKPD|SOP|SPJ|SPM|TNI|TPP|UUD)\b/giu, match => match.toLocaleUpperCase('id-ID'));
+}
+
+function formatTujuanPimpinan(value) {
+  const text = String(value);
+  if (/^\s*(?:Kepala\s+)?(?:Dinas|Badan|Bagian)(?:\s|$)/iu.test(text)) {
+    return toTitleCase(text);
+  }
+  return text;
 }
 
 function toDocumentText(jenis) {
@@ -143,7 +151,7 @@ function mapLeader(skpd) {
   const district = name.match(/^Kecamatan\s+(.+)$/iu);
   if (district) return { value: `Camat ${district[1].trim()}`, note: 'Aturan kecamatan: Camat + nama kecamatan.', needsManual: false };
   if (/^(Dinas|Badan|Bagian)\s+/iu.test(name)) {
-    return { value: `Kepala ${name}`, note: 'Aturan umum: Kepala + nama instansi lengkap.', needsManual: false };
+    return { value: toTitleCase(`Kepala ${name}`), note: 'Aturan umum: Kepala + nama instansi lengkap.', needsManual: false };
   }
   if (key === normalize('Satuan Polisi Pamong Praja dan Pemadam Kebakaran')) {
     return { value: '', note: 'Sebutan pimpinan untuk Satuan Polisi Pamong Praja belum ditetapkan. Isi secara manual.', needsManual: true };
@@ -221,7 +229,7 @@ function renderRtf(rtf, data) {
     if (String(data[key]).length > MAX_FIELD_LENGTH) throw new Error(`Data terlalu panjang: ${key}.`);
   }
   const replacements = {
-    '#TUJUAN_PIMPINAN': String(data.tujuan_pimpinan),
+    '#TUJUAN_PIMPINAN': formatTujuanPimpinan(data.tujuan_pimpinan),
     '#JENIS_PHD': toDocumentText(data.jenis_phd),
     [PERIHAL_PLACEHOLDER]: toPerihalDocumentText(data.jenis_phd),
     '#TENTANG': toTitleCase(data.tentang),
@@ -245,10 +253,11 @@ function renderRtf(rtf, data) {
   // The nested RTF group preserves the surrounding template style.
   const rendered = rtf.replace(PLACEHOLDER_PATTERN, (match, offset) => {
     const key = offset === legacyPerihalOffset ? PERIHAL_PLACEHOLDER : match;
+    if (!Object.hasOwn(replacements, key)) {
+      throw new Error(`Masih ada placeholder yang belum terganti: ${match}`);
+    }
     return '{\\f1\\fs24 ' + escapeRtf(replacements[key]) + '}';
   });
-  const leftover = rendered.match(/#([A-Za-z][A-Za-z0-9_]*)/u);
-  if (leftover) throw new Error(`Masih ada placeholder yang belum terganti: ${leftover[0]}`);
   if (!hasBalancedRtfGroups(rendered)) throw new Error('Hasil pemrosesan memiliki struktur RTF yang tidak seimbang.');
   return rendered;
 }
@@ -389,7 +398,9 @@ async function handleAdminAuthRequest(request, env, url) {
     try {
       const length = Number(request.headers.get('content-length') || 0);
       if (length > 4096) return json({ success: false, message: 'Permintaan login terlalu besar.' }, 413);
-      payload = await request.json();
+      const raw = await request.text();
+      if (new TextEncoder().encode(raw).length > 4096) return json({ success: false, message: 'Permintaan login terlalu besar.' }, 413);
+      payload = JSON.parse(raw);
     } catch {
       return json({ success: false, message: 'Format permintaan password tidak valid.' }, 400);
     }
@@ -604,14 +615,18 @@ async function readPermohonanRows(env) {
 async function readJson(request) {
   const length = Number(request.headers.get('content-length') || 0);
   if (length > 20_000) throw new Error('Ukuran permintaan terlalu besar.');
-  return await request.json();
+  const raw = await request.text();
+  if (new TextEncoder().encode(raw).length > 20_000) throw new Error('Ukuran permintaan terlalu besar.');
+  return JSON.parse(raw);
 }
 function verifySameOrigin(request) {
   const origin = request.headers.get('origin');
-  if (origin && new URL(origin).origin !== new URL(request.url).origin) {
+  if (!origin) return true;
+  try {
+    return new URL(origin).origin === new URL(request.url).origin;
+  } catch {
     return false;
   }
-  return true;
 }
 function requireReadEnabled(env) {
   if (String(env.ALLOW_DATA_REGISTER_READ || '').toLowerCase() !== 'true') {
@@ -691,7 +706,13 @@ async function applyTitlePlan(env, entry, markWriting) {
     updateCells: { start: { sheetId: ids.get(t.tab), rowIndex: t.rowNumber - 1, columnIndex: t.columnIndex },
       rows: [{ values: [cell(entry.newTitle)] }], fields: 'userEnteredValue' }
   }));
-  const date = new Intl.DateTimeFormat('id-ID', { timeZone: 'Asia/Makassar', dateStyle: 'short', timeStyle: 'medium' }).format(new Date());
+  const timeZone = cleanString(env.APP_TIME_ZONE) || 'Asia/Makassar';
+  let date;
+  try {
+    date = new Intl.DateTimeFormat('id-ID', { timeZone, dateStyle: 'short', timeStyle: 'medium' }).format(new Date());
+  } catch {
+    date = new Intl.DateTimeFormat('id-ID', { timeZone: 'Asia/Makassar', dateStyle: 'short', timeStyle: 'medium' }).format(new Date());
+  }
   const audit = [date, entry.register, plan.identity[5], plan.productNumber, plan.oldTitle, plan.completedTitle, entry.newTitle,
     plan.targets.filter(t => t.tab === 'BOOKING TANGGAL').length, 'Administrator Public HTML PHD', 'Pengajuan ' + entry.id + ': ' + entry.reason];
   requests.push({ appendCells: { sheetId: ids.get('RIWAYAT PERUBAHAN JUDUL SK'), rows: [{ values: audit.map(cell) }], fields: 'userEnteredValue' } });
@@ -1398,7 +1419,7 @@ export default {
 };
 
 export const __test = {
-  toDocumentText, parseDateToIso, toIndonesianDate, mapRow, mapLeader,
+  toDocumentText, formatTujuanPimpinan, parseDateToIso, toIndonesianDate, mapRow, mapLeader,
   inspectRtf, renderRtf, escapeRtf, hasBalancedRtfGroups, signToken, verifyToken,
   createAdminSessionToken, verifyAdminSession, passwordMatches, handleAdminAuthRequest,
   hasTemplateStorage, getTemplateManifest, getActiveTemplate, listTemplateVersions, uploadTemplateCandidate, activateTemplateVersion,
