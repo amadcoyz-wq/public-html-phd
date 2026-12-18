@@ -9,18 +9,6 @@
   const state = { record: null, snapshotToken: '', skpd: [], suggestionIndex: -1, titleRequestsAvailable: false, submitting: false };
 
   function norm(value) { return String(value || '').trim().replace(/\s+/gu, ' ').toLocaleLowerCase('id-ID'); }
-  function toTitleCase(value) {
-    const text = String(value ?? '').trim().replace(/\s+/gu, ' ').toLocaleLowerCase('id-ID');
-    const titled = text.replace(/(^|[^\p{L}\p{N}])([\p{L}\p{N}])/gu, (_, separator, character) => separator + character.toLocaleUpperCase('id-ID'));
-    return titled.replace(/\b(APBD|APBN|ASN|BLUD|BUMD|BUMN|DPRD|HST|KORPRI|NIP|NIK|NPWP|OPD|PHD|PNS|PPPK|PPTK|POLRI|RTF|RSUD|SKPD|SOP|SPJ|SPM|TNI|TPP|UUD)\b/giu, match => match.toLocaleUpperCase('id-ID'));
-  }
-  function formatTujuanPimpinan(value) {
-    const text = String(value ?? '');
-    if (/^\s*(?:Kepala\s+)?(?:Dinas|Badan|Bagian)(?:\s|$)/iu.test(text)) {
-      return toTitleCase(text);
-    }
-    return text;
-  }
   function status(id, message, error = false) {
     const el = $(id); el.textContent = message; el.classList.toggle('error-status', error);
   }
@@ -71,7 +59,7 @@
     if (special.has(key)) { const [value, note] = special.get(key); return { value, note }; }
     const district = value.match(/^Kecamatan\s+(.+)$/iu);
     if (district) return { value: `Camat ${district[1].trim()}`, note: 'Aturan kecamatan: Camat + nama kecamatan.' };
-    if (/^(Dinas|Badan|Bagian)\s+/iu.test(value)) return { value: toTitleCase(`Kepala ${value}`), note: 'Aturan umum: Kepala + nama instansi lengkap.' };
+    if (/^(Dinas|Badan|Bagian)\s+/iu.test(value)) return { value: `Kepala ${value}`, note: 'Aturan umum: Kepala + nama instansi lengkap.' };
     if (key === norm('Satuan Polisi Pamong Praja dan Pemadam Kebakaran')) return { value: '', note: 'Sebutan pimpinan Satuan Polisi Pamong Praja belum ditetapkan. Isi secara manual.' };
     return { value: '', note: 'Nama SKPD belum memiliki aturan otomatis. Sebutan pimpinan dapat diisi manual.' };
   }
@@ -125,9 +113,8 @@
   }
   function updatePreview() {
     const val = element => element.value.trim() || '—';
-    const leaderText = fields.tujuan.value.trim() ? formatTujuanPimpinan(fields.tujuan.value.trim()) : '—';
-    $('pv-leader').textContent = leaderText;
-    $('pv-leader-2').textContent = leaderText;
+    $('pv-leader').textContent = val(fields.tujuan);
+    $('pv-leader-2').textContent = val(fields.tujuan);
     $('pv-number').textContent = val(fields.nomorBag);
     $('pv-date').textContent = fields.tanggalBag.value ? formatDateId(fields.tanggalBag.value) : '—';
     $('pv-title').textContent = val(fields.judul);
