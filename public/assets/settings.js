@@ -344,6 +344,33 @@
             });
             card.append(button);
           }
+          if (container === history && !['pending','needs_review','processing'].includes(item.status)) {
+            const delBtn = document.createElement('button');
+            delBtn.type = 'button';
+            delBtn.className = 'secondary-button';
+            delBtn.textContent = 'Hapus Riwayat';
+            delBtn.style.marginTop = '8px';
+            delBtn.addEventListener('click', async () => {
+              if (!window.confirm('Hapus tampilan riwayat keputusan untuk Register ' + item.register + '? Data pada Google Sheets tidak akan berubah.')) return;
+              delBtn.disabled = true;
+              try {
+                const response = await fetch('/api/admin/title-requests/delete', {
+                  method: 'POST',
+                  credentials: 'same-origin',
+                  headers: { 'content-type': 'application/json' },
+                  body: JSON.stringify({ id: item.id })
+                });
+                if (handleUnauthorized(response)) return;
+                const outcome = await response.json();
+                showMessage('title-queue-message', outcome.message, outcome.success === true);
+                await loadTitleRequests();
+              } catch (error) {
+                showMessage('title-queue-message', error.message || 'Riwayat gagal dihapus.');
+                delBtn.disabled = false;
+              }
+            });
+            card.append(delBtn);
+          }
           container.append(card);
         }
       }
