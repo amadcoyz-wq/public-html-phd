@@ -839,6 +839,18 @@ export class TitleRequestQueue {
         });
         return json({ success: ['approved','rejected'].includes(entry.status), message: entry.status === 'approved' ? 'Judul tersimpan dan sinkronisasi terverifikasi.' : entry.status === 'rejected' ? 'Pengajuan ditolak. Database tidak berubah.' : entry.error, entry }, ['approved','rejected'].includes(entry.status) ? 200 : 409);
       }
+      if (operation === '/delete-history') {
+        const id = cleanString(body.id);
+        if (!id) throw new Error('ID riwayat tidak valid.');
+        const historyKey = 'history:' + id;
+        const entry = await this.storage.get(historyKey);
+        if (!entry) return json({ success: false, message: 'Riwayat tidak ditemukan.' }, 404);
+        if (['needs_review', 'processing'].includes(entry.status)) {
+          throw new Error('Riwayat yang masih perlu pemeriksaan manual tidak boleh dihapus.');
+        }
+        await this.storage.delete(historyKey);
+        return json({ success: true, message: 'Riwayat keputusan berhasil dihapus.' });
+      }
       return json({ success: false, message: 'Operasi tidak tersedia.' }, 404);
     } catch (error) { return json({ success: false, message: error.message }, 400); }
   }
@@ -1176,6 +1188,7 @@ async function handleAdminManagementRequest(request, env, url) {
     ['/api/admin/title-requests', 'GET'],
     ['/api/admin/title-requests/decide', 'POST'],
     ['/api/admin/title-requests/resolve', 'POST'],
+    ['/api/admin/title-requests/delete', 'POST'],
     ['/api/admin/template/history', 'GET'],
     ['/api/admin/template/backup', 'GET'],
     ['/api/admin/template/validate', 'POST'],
@@ -1230,6 +1243,9 @@ async function handleAdminManagementRequest(request, env, url) {
 
   if (path === '/api/admin/title-requests/decide' || path === '/api/admin/title-requests/resolve') {
     try { return await callTitleQueue(env, path.endsWith('/resolve') ? 'resolve' : 'decide', await readJson(request)); } catch (error) { return json({ success: false, message: error.message }, 400); }
+  }
+  if (path === '/api/admin/title-requests/delete') {
+    try { return await callTitleQueue(env, 'delete-history', await readJson(request)); } catch (error) { return json({ success: false, message: error.message }, 400); }
   }
 
   if (path === '/api/admin/template/upload') {
