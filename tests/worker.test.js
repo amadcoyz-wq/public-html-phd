@@ -454,12 +454,39 @@ test('#TENTANG menghasilkan Title Case', () => {
   assert.equal(rendered.includes('PENETAPAN TIM PENGELOLA KEGIATAN PENDIDIKAN'), false);
 });
 
+test('#TUJUAN_PIMPINAN hanya mengubah Dinas, Badan, dan Bagian ke Title Case sementara lainnya tetap', () => {
+  for (const [input, expected] of [
+    ['KEPALA DINAS PENDIDIKAN DAN KEBUDAYAAN', 'Kepala Dinas Pendidikan Dan Kebudayaan'],
+    ['dinas kesehatan', 'Dinas Kesehatan'],
+    ['KEPALA BADAN PENGELOLA KEUANGAN DAN ASET DAERAH', 'Kepala Badan Pengelola Keuangan Dan Aset Daerah'],
+    ['KEPALA BAGIAN HUKUM SETDA KAB. HST', 'Kepala Bagian Hukum Setda Kab. HST'],
+    ['CAMAT BARABAI', 'CAMAT BARABAI'],
+    ['sekretaris dprd kab. hst', 'sekretaris dprd kab. hst'],
+    ['Direktur RSUD H. Damanhuri Barabai', 'Direktur RSUD H. Damanhuri Barabai'],
+    ['Kepala Satpol PP', 'Kepala Satpol PP']
+  ]) {
+    const rendered = __test.renderRtf(template, {
+      jenis_phd: 'SURAT KEPUTUSAN BUPATI',
+      tujuan_pimpinan: input,
+      tentang: 'Penetapan Tim',
+      tanggal_bag_hukum: '15 Desember 2026',
+      nomor_surat_bag_hukum: '180/123/ND/KUM/2026',
+      tanggal_surat_masuk: '14 Desember 2026',
+      nomor_surat_masuk: '420/123/Disdik/2026'
+    });
+    assert.equal(rendered.match(new RegExp(`\\{\\\\f1\\\\fs24 ${expected.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&')}\\}`, 'g'))?.length, 2);
+  }
+});
+
 test('pemetaan jabatan SKPD sesuai aturan khusus dan umum', () => {
   assert.equal(__test.mapLeader('Sekretariat DPRD Kab. HST').value, 'Sekretaris DPRD Kab. HST');
   assert.equal(__test.mapLeader('Inspektorat Daerah Kab HST').value, 'Inspektur Kab. HST');
   assert.equal(__test.mapLeader('RSUD H. Damanhuri Barabai').value, 'Direktur RSUD H. Damanhuri Barabai');
   assert.equal(__test.mapLeader('Kecamatan Barabai').value, 'Camat Barabai');
+  assert.equal(__test.mapLeader('Kecamatan BARABAI').value, 'Camat BARABAI');
   assert.equal(__test.mapLeader('Dinas Pendidikan').value, 'Kepala Dinas Pendidikan');
+  assert.equal(__test.mapLeader('BAGIAN PEMERINTAHAN').value, 'Kepala Bagian Pemerintahan');
+  assert.equal(__test.mapLeader('BADAN PENGELOLA KEUANGAN DAN ASET DAERAH').value, 'Kepala Badan Pengelola Keuangan Dan Aset Daerah');
 });
 
 test('ping memeriksa akses Google Sheets dan keberadaan tab tanpa menulis data', async () => {
@@ -659,7 +686,7 @@ test('UI pengaturan menyimpan seluruh elemen yang dirujuk JavaScript dan panel m
   for (const match of script.matchAll(/\$\('([^']+)'\)/g)) {
     assert.ok(ids.includes(match[1]), 'Elemen hilang: ' + match[1]);
   }
-  for (const name of ['overview','template','skpd','jabatan']) {
+  for (const name of ['overview','titles','template','skpd','jabatan']) {
     assert.ok(html.includes('data-dashboard-tab="' + name + '"'));
     assert.ok(html.includes('data-dashboard-panel="' + name + '"'));
     assert.ok(html.includes('aria-controls="panel-' + name + '"'));
@@ -766,4 +793,35 @@ test('Tanpa penyimpanan, aturan bawaan tetap tersedia dalam mode baca',async()=>
   const cookie = await loginAsAdmin(env);
   assert.equal((await ruleList(env)).editable,false);
   assert.equal((await worker.fetch(request(rulePath,rule,'POST',{cookie}),env)).status,503);
+});
+
+test('POST publik menolak header Origin: null atau tidak valid dengan 403 tanpa crash 500', async () => {
+  const { env } = await makeGoogleEnv();
+  for (const origin of ['null', 'not-a-valid-url']) {
+    const res = await worker.fetch(new Request('https://public.example/api/ping', {
+      method: 'POST',
+      headers: { origin, 'content-type': 'application/json' },
+      body: '{}'
+    }), env);
+    assert.equal(res.status, 403);
+    const data = await res.json();
+    assert.equal(data.success, false);
+  }
+});
+
+test('renderRtf tetap berjalan saat isi judul atau nomor surat mengandung tanda # diikuti huruf', () => {
+  const rendered = __test.renderRtf(template, {
+    jenis_phd: 'SURAT KEPUTUSAN BUPATI',
+    tujuan_pimpinan: 'Kepala Dinas Pendidikan',
+    tentang: 'PERUBAHAN #A1 DAN REVISI #Bagian',
+    tanggal_bag_hukum: '17 Desember 2026',
+    nomor_surat_bag_hukum: '180/#ND-01/KUM/2026',
+    tanggal_surat_masuk: '5 Januari 2026',
+    nomor_surat_masuk: '050/#Rev2/DIK/2026'
+  });
+  assert.ok(rendered.includes('#A1'));
+  assert.ok(rendered.includes('#Bagian'));
+  assert.ok(rendered.includes('#ND-01'));
+  assert.ok(rendered.includes('#Rev2'));
+  assert.equal(__test.hasBalancedRtfGroups(rendered), true);
 });
