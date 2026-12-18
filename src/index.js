@@ -44,10 +44,11 @@ function toTitleCase(value) {
   return titled.replace(/\b(APBD|APBN|ASN|BLUD|BUMD|BUMN|DPRD|HST|KORPRI|NIP|NIK|NPWP|OPD|PHD|PNS|PPPK|PPTK|POLRI|RTF|RSUD|SKPD|SOP|SPJ|SPM|TNI|TPP|UUD)\b/giu, match => match.toLocaleUpperCase('id-ID'));
 }
 
-function formatTujuanPimpinan(value) {
+function formatTujuanPimpinan(value, { preserveCase = false } = {}) {
   const text = String(value);
+  if (preserveCase) return text;
   if (/^\s*(?:Kepala\s+)?(?:Dinas|Badan|Bagian)(?:\s|$)/iu.test(text)) {
-    return toTitleCase(text);
+    return toTitleCase(text).replace(/(?<=\s)Dan\b/gu, 'dan');
   }
   return text;
 }
@@ -151,7 +152,7 @@ function mapLeader(skpd) {
   const district = name.match(/^Kecamatan\s+(.+)$/iu);
   if (district) return { value: `Camat ${district[1].trim()}`, note: 'Aturan kecamatan: Camat + nama kecamatan.', needsManual: false };
   if (/^(Dinas|Badan|Bagian)\s+/iu.test(name)) {
-    return { value: toTitleCase(`Kepala ${name}`), note: 'Aturan umum: Kepala + nama instansi lengkap.', needsManual: false };
+    return { value: `Kepala ${name}`, note: 'Aturan umum: Kepala + nama instansi lengkap.', needsManual: false };
   }
   if (key === normalize('Satuan Polisi Pamong Praja dan Pemadam Kebakaran')) {
     return { value: '', note: 'Sebutan pimpinan untuk Satuan Polisi Pamong Praja belum ditetapkan. Isi secara manual.', needsManual: true };
@@ -229,7 +230,7 @@ function renderRtf(rtf, data) {
     if (String(data[key]).length > MAX_FIELD_LENGTH) throw new Error(`Data terlalu panjang: ${key}.`);
   }
   const replacements = {
-    '#TUJUAN_PIMPINAN': formatTujuanPimpinan(data.tujuan_pimpinan),
+    '#TUJUAN_PIMPINAN': formatTujuanPimpinan(data.tujuan_pimpinan, { preserveCase: data.preserveTujuanCase === true }),
     '#JENIS_PHD': toDocumentText(data.jenis_phd),
     [PERIHAL_PLACEHOLDER]: toPerihalDocumentText(data.jenis_phd),
     '#TENTANG': toTitleCase(data.tentang),
@@ -1379,10 +1380,25 @@ async function apiHandler(request, env, url) {
       const nomorBag = cleanString(body.nomor_surat_bag_hukum);
       if (!tujuan || !tanggalBag || !nomorBag) throw new Error('Tujuan Pimpinan, Tanggal Bagian Hukum, dan Nomor Surat Bagian Hukum wajib diisi.');
       if (tujuan.length > MAX_FIELD_LENGTH || tanggalBag.length > 100 || nomorBag.length > 200) throw new Error('Salah satu isian terlalu panjang.');
+      let preserveCustomLeader = false;
+      if (env.TITLE_REQUESTS) {
+        try {
+          const refRes = await referenceRequest(env);
+          if (refRes.ok) {
+            const refData = await refRes.json();
+            if (Array.isArray(refData?.rows)) {
+              preserveCustomLeader = refData.rows.some(row => cleanString(row?.jabatan) === tujuan);
+            }
+          }
+        } catch {
+          // Abaikan bila referensi khusus tidak dapat dibaca; gunakan aturan standar RTF.
+        }
+      }
       const activeTemplate = await getActiveTemplate(env, url);
       const rendered = renderRtf(activeTemplate.content, {
         jenis_phd: session.record.jenis_phd,
         tujuan_pimpinan: tujuan,
+        preserveTujuanCase: preserveCustomLeader,
         tentang: title,
         tanggal_bag_hukum: tanggalBag,
         nomor_surat_bag_hukum: nomorBag,
