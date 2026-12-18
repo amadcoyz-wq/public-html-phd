@@ -454,12 +454,13 @@ test('#TENTANG menghasilkan Title Case', () => {
   assert.equal(rendered.includes('PENETAPAN TIM PENGELOLA KEGIATAN PENDIDIKAN'), false);
 });
 
-test('#TUJUAN_PIMPINAN hanya mengubah Dinas, Badan, dan Bagian ke Title Case sementara lainnya tetap', () => {
+test('#TUJUAN_PIMPINAN hanya mengubah Dinas, Badan, dan Bagian ke Title Case pada RTF dan menjaga kata dan serta lainnya tetap', () => {
   for (const [input, expected] of [
-    ['KEPALA DINAS PENDIDIKAN DAN KEBUDAYAAN', 'Kepala Dinas Pendidikan Dan Kebudayaan'],
+    ['KEPALA DINAS PENDIDIKAN DAN KEBUDAYAAN', 'Kepala Dinas Pendidikan dan Kebudayaan'],
     ['dinas kesehatan', 'Dinas Kesehatan'],
-    ['KEPALA BADAN PENGELOLA KEUANGAN DAN ASET DAERAH', 'Kepala Badan Pengelola Keuangan Dan Aset Daerah'],
+    ['KEPALA BADAN PENGELOLA KEUANGAN DAN ASET DAERAH', 'Kepala Badan Pengelola Keuangan dan Aset Daerah'],
     ['KEPALA BAGIAN HUKUM SETDA KAB. HST', 'Kepala Bagian Hukum Setda Kab. HST'],
+    ['KEPALA BAGIAN PENGADAAN BARANG DAN JASA SETDA KAB. HST', 'Kepala Bagian Pengadaan Barang dan Jasa Setda Kab. HST'],
     ['CAMAT BARABAI', 'CAMAT BARABAI'],
     ['sekretaris dprd kab. hst', 'sekretaris dprd kab. hst'],
     ['Direktur RSUD H. Damanhuri Barabai', 'Direktur RSUD H. Damanhuri Barabai'],
@@ -485,8 +486,45 @@ test('pemetaan jabatan SKPD sesuai aturan khusus dan umum', () => {
   assert.equal(__test.mapLeader('Kecamatan Barabai').value, 'Camat Barabai');
   assert.equal(__test.mapLeader('Kecamatan BARABAI').value, 'Camat BARABAI');
   assert.equal(__test.mapLeader('Dinas Pendidikan').value, 'Kepala Dinas Pendidikan');
-  assert.equal(__test.mapLeader('BAGIAN PEMERINTAHAN').value, 'Kepala Bagian Pemerintahan');
-  assert.equal(__test.mapLeader('BADAN PENGELOLA KEUANGAN DAN ASET DAERAH').value, 'Kepala Badan Pengelola Keuangan Dan Aset Daerah');
+  assert.equal(__test.mapLeader('BAGIAN PEMERINTAHAN').value, 'Kepala BAGIAN PEMERINTAHAN');
+  assert.equal(__test.mapLeader('BADAN PENGELOLA KEUANGAN DAN ASET DAERAH').value, 'Kepala BADAN PENGELOLA KEUANGAN DAN ASET DAERAH');
+});
+
+test('aturan khusus Referensi SKPD tetap dipertahankan persis pada hasil cetak RTF', async () => {
+  const { env } = await makeGoogleEnv();
+  const skpdStore = new Map();
+  env.TITLE_REQUESTS = {
+    idFromName: name => name,
+    get(id) {
+      return {
+        async fetch(req) {
+          const url = new URL(req.url);
+          if (url.pathname === '/references') {
+            const body = await req.json();
+            if (body.action === 'save') {
+              skpdStore.set('rows', [{ skpd: body.skpd, jabatan: body.jabatan }]);
+              return new Response(JSON.stringify({ success: true, editable: true, revision: 1, rows: skpdStore.get('rows') }), { headers: { 'content-type': 'application/json' } });
+            }
+            return new Response(JSON.stringify({ success: true, editable: true, revision: skpdStore.has('rows') ? 1 : 0, rows: skpdStore.get('rows') || [] }), { headers: { 'content-type': 'application/json' } });
+          }
+          return new Response(JSON.stringify({ success: false }), { status: 404 });
+        }
+      };
+    }
+  };
+  const cookie = await loginAsAdmin(env);
+  await worker.fetch(request('/api/admin/skpd/save', { action: 'save', revision: 0, skpd: 'Dinas Pekerjaan Umum dan Penataan Ruang', jabatan: 'Kepala Dinas PUPR Kab. HST' }, 'POST', { cookie }), env);
+  const lookup = await (await worker.fetch(request('/api/register/lookup', { register: '245' }), env)).json();
+  const rtfResponse = await worker.fetch(request('/api/document/rtf', {
+    snapshotToken: lookup.snapshotToken,
+    title: 'Penetapan Tim',
+    tujuan_pimpinan: 'Kepala Dinas PUPR Kab. HST',
+    tanggal_bag_hukum: '17 Desember 2026',
+    nomor_surat_bag_hukum: '180/1/ND/KUM/2026'
+  }), env);
+  assert.equal(rtfResponse.status, 200);
+  const rendered = await rtfResponse.text();
+  assert.equal(rendered.match(/\{\\f1\\fs24 Kepala Dinas PUPR Kab\. HST\}/g)?.length, 2);
 });
 
 test('ping memeriksa akses Google Sheets dan keberadaan tab tanpa menulis data', async () => {
