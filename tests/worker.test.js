@@ -481,6 +481,7 @@ test('#TUJUAN_PIMPINAN hanya mengubah Dinas, Badan, dan Bagian ke Title Case pad
 
 test('pemetaan jabatan SKPD sesuai aturan khusus dan umum', () => {
   assert.equal(__test.mapLeader('Sekretariat DPRD Kab. HST').value, 'Sekretaris DPRD Kab. HST');
+  assert.equal(__test.mapLeader('Inspektorat Daerah Kab. HST').value, 'Inspektur Kab. HST');
   assert.equal(__test.mapLeader('Inspektorat Daerah Kab HST').value, 'Inspektur Kab. HST');
   assert.equal(__test.mapLeader('RSUD H. Damanhuri Barabai').value, 'Direktur RSUD H. Damanhuri Barabai');
   assert.equal(__test.mapLeader('Kecamatan Barabai').value, 'Camat Barabai');
