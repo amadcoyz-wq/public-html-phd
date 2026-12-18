@@ -142,6 +142,7 @@ function mapLeader(skpd) {
   const key = normalize(name);
   const special = new Map([
     [normalize('Sekretariat DPRD Kab. HST'), ['Sekretaris DPRD Kab. HST', 'Jabatan khusus Sekretariat DPRD.']],
+    [normalize('Inspektorat Daerah Kab. HST'), ['Inspektur Kab. HST', 'Jabatan khusus Inspektorat Daerah.']],
     [normalize('Inspektorat Daerah Kab HST'), ['Inspektur Kab. HST', 'Jabatan khusus Inspektorat Daerah.']],
     [normalize('RSUD H. Damanhuri Barabai'), ['Direktur RSUD H. Damanhuri Barabai', 'Jabatan khusus RSUD.']]
   ]);
@@ -1148,7 +1149,7 @@ async function getAdminDashboard(request, env, url) {
     mappings: {
       special: [
         { skpd: 'Sekretariat DPRD Kab. HST', jabatan: 'Sekretaris DPRD Kab. HST' },
-        { skpd: 'Inspektorat Daerah Kab HST', jabatan: 'Inspektur Kab. HST' },
+        { skpd: 'Inspektorat Daerah Kab. HST', jabatan: 'Inspektur Kab. HST' },
         { skpd: 'RSUD H. Damanhuri Barabai', jabatan: 'Direktur RSUD H. Damanhuri Barabai' }
       ],
       general: [
