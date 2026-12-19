@@ -656,26 +656,34 @@ async function callTitleQueue(env, operation, body = {}) {
     method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body)
   }));
 }
+function completedTabForJenis(jenis) {
+  return /^(?:surat\s+)?(?:keputusan|sk)\s+(?:sekretaris\s+daerah|sekda)$/i.test(cleanString(jenis))
+    ? 'SK SELESAI SEKDA'
+    : 'SK SELESAI';
+}
 async function readTitleTable(env, tab, endColumn, headerOnly = false) {
   const result = await getSheetValues(env, "'" + tab + "'!A1:" + endColumn + (headerOnly ? '1' : ''));
   const rows = result.values || [];
-  if (TITLE_HEADERS[tab].some((header, i) => cleanString(rows[0]?.[i]).toUpperCase() !== header)) {
+  const expected = TITLE_HEADERS[tab] || (tab === 'SK SELESAI SEKDA' ? TITLE_HEADERS['SK SELESAI'] : null);
+  if (!expected || expected.some((header, i) => cleanString(rows[0]?.[i]).toUpperCase() !== header)) {
     throw new Error('Struktur kolom ' + tab + ' tidak sesuai; perubahan dihentikan.');
   }
   return rows.slice(1).map((row, i) => ({ row: row.map(value => String(value ?? '')), rowNumber: i + 2 }));
 }
 async function buildTitlePlan(env, register) {
-  const [registrations, completed, bookings] = await Promise.all([
+  const [registrations, bookings] = await Promise.all([
     readTitleTable(env, 'PERMOHONAN KOREKSI', 'G'),
-    readTitleTable(env, 'SK SELESAI', 'E'),
     readTitleTable(env, 'BOOKING TANGGAL', 'J'),
     readTitleTable(env, 'RIWAYAT PERUBAHAN JUDUL SK', 'J', true)
   ]);
   const regs = registrations.filter(item => cleanString(item.row[0]) === register);
+  if (regs.length !== 1) throw new Error('Nomor register tidak unik atau tidak ditemukan. Periksa ADMIN PHD.');
+  const reg = regs[0];
+  const completedTab = completedTabForJenis(reg.row[5]);
+  const completed = await readTitleTable(env, completedTab, 'E');
   const done = completed.filter(item => cleanString(item.row[0]) === register);
   const booking = bookings.filter(item => cleanString(item.row[6]) === register);
-  if (regs.length !== 1 || done.length > 1) throw new Error('Nomor register tidak unik atau tidak ditemukan. Periksa ADMIN PHD.');
-  const reg = regs[0];
+  if (done.length > 1) throw new Error('Nomor register tidak unik atau tidak ditemukan. Periksa ADMIN PHD.');
   if (booking.some(item => normalize(item.row[2]) !== normalize(reg.row[5]) || normalize(item.row[3]) !== normalize(reg.row[2]))) {
     throw new Error('Identitas booking tidak sesuai dengan register. Periksa melalui ADMIN PHD.');
   }
@@ -688,7 +696,7 @@ async function buildTitlePlan(env, register) {
     completed: done.length === 1,
     targets: [
       target('PERMOHONAN KOREKSI', reg, 6),
-      ...done.map(item => target('SK SELESAI', item, 3)),
+      ...done.map(item => target(completedTab, item, 3)),
       ...booking.map(item => target('BOOKING TANGGAL', item, 4))
     ],
     relatedIdentity: [...done.map(item => item.row.slice(0, 3)), ...booking.map(item => [item.row[0], item.row[2], item.row[3], item.row[6], item.row[9] ?? ''])]
@@ -702,7 +710,8 @@ async function applyTitlePlan(env, entry, markWriting) {
   const id = encodeURIComponent(getSpreadsheetId(env));
   const metadata = await googleSheetsRequest(env, 'GET', '/v4/spreadsheets/' + id + '?fields=sheets.properties(sheetId,title)');
   const ids = new Map((metadata.sheets || []).map(s => [s.properties.title, s.properties.sheetId]));
-  for (const tab of Object.keys(TITLE_HEADERS)) if (!Number.isInteger(ids.get(tab))) throw new Error('Sheet ' + tab + ' tidak ditemukan.');
+  const requiredTabs = new Set([...Object.keys(TITLE_HEADERS), ...plan.targets.map(t => t.tab)]);
+  for (const tab of requiredTabs) if (!Number.isInteger(ids.get(tab))) throw new Error('Sheet ' + tab + ' tidak ditemukan.');
   const cell = value => ({ userEnteredValue: typeof value === 'number' ? { numberValue: value } : { stringValue: String(value) } });
   const requests = plan.targets.map(t => ({
     updateCells: { start: { sheetId: ids.get(t.tab), rowIndex: t.rowNumber - 1, columnIndex: t.columnIndex },
