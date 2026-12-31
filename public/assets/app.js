@@ -143,12 +143,12 @@
   // Only accept a single numeric register from a Portal UMUM PHD deep link.
   function getLinkedRegister(search) {
     const registers = new URLSearchParams(search).getAll('register');
-    return registers.length === 1 && /^[1-9]\d{0,39}$/.test(registers[0]) ? registers[0] : '';
+    return registers.length === 1 && /^[1-9]\d{0,39}(?:\/\d{4})?$/.test(registers[0]) ? registers[0] : '';
   }
 
   async function loadRecord() {
     const register = fields.register.value.trim();
-    if (!/^[1-9]\d*$/.test(register)) { status('load-status', 'Masukkan Nomor Register berupa angka sesuai kolom A ADMIN PHD.', true); return; }
+    if (!/^[1-9]\d*(?:\/\d{4})?$/.test(register)) { status('load-status', 'Masukkan Nomor Register berupa angka sesuai kolom A ADMIN PHD.', true); return; }
     const button = $('load-record'); button.disabled = true; state.record = null; state.snapshotToken = ''; setRecordEnabled(false);
     status('load-status', `Mengambil Nomor Register ${register} dari ADMIN PHD…`);
     try {
@@ -237,7 +237,7 @@
       if (!result.response.ok) throw new Error('Dokumen gagal dibuat.');
       const blob = result.blob;
       const url = URL.createObjectURL(blob);
-      const a = document.createElement('a'); a.href = url; a.download = `Nota_Dinas_Register_${state.record.register}.rtf`;
+      const a = document.createElement('a'); a.href = url; a.download = `Nota_Dinas_Register_${state.record.register.replace(/\//g, '-')}.rtf`;
       document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(url);
       status('document-status', 'Nota Dinas berhasil dibuat dan diunduh. Buka file RTF menggunakan Microsoft Word untuk mencetak.');
     } catch (error) { status('document-status', error.message, true); }
