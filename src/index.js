@@ -113,7 +113,7 @@ function mapRow(row, rowNumber) {
     throw new Error('Data register ADMIN PHD tidak memuat tujuh kolom A:G yang diperlukan.');
   }
   const register = cleanString(row[0]);
-  if (!/^[1-9]\d*$/.test(register)) throw new Error('Format Nomor Register pada ADMIN PHD tidak sesuai.');
+  if (!/^[1-9]\d*(?:\/\d{4})?$/.test(register)) throw new Error('Format Nomor Register pada ADMIN PHD tidak sesuai.');
   const jenis = cleanString(row[5]);
   let jenisDocument = '';
   try { jenisDocument = toDocumentText(jenis); } catch { /* validation occurs when generating the RTF */ }
@@ -1357,7 +1357,7 @@ async function apiHandler(request, env, url) {
     if (path === '/api/register/lookup') {
       requireReadEnabled(env);
       const register = cleanString(body.register);
-      if (!/^[1-9]\d*$/.test(register)) return json({ success: false, message: 'Nomor Register wajib berupa angka sesuai kolom A ADMIN PHD.' }, 422);
+      if (!/^[1-9]\d*(?:\/\d{4})?$/.test(register)) return json({ success: false, message: 'Nomor Register wajib berupa angka sesuai kolom A ADMIN PHD.' }, 422);
       const rows = await readPermohonanRows(env);
       const matches = [];
       rows.forEach((row, index) => {
@@ -1383,7 +1383,7 @@ async function apiHandler(request, env, url) {
       const register = cleanString(body.register);
       const title = cleanString(body.title);
       const reason = cleanString(body.reason);
-      if (!/^[1-9]\d*$/.test(register) || !title || title.length > 2000 || title.startsWith('=') || !reason || reason.length > 500) {
+      if (!/^[1-9]\d*(?:\/\d{4})?$/.test(register) || !title || title.length > 2000 || title.startsWith('=') || !reason || reason.length > 500) {
         return json({ success: false, message: 'Register, judul (maks. 2.000 karakter) dan alasan (maks. 500 karakter) wajib valid.' }, 422);
       }
       const session = await verifyToken(body.snapshotToken, env.SESSION_SIGNING_SECRET);
